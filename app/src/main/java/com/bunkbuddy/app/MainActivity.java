@@ -133,7 +133,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams formLp = new LinearLayout.LayoutParams(-1, -2);
         formLp.topMargin = dp(24);
         root.addView(form, formLp);
-        EditText email = authField("University email address", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        EditText email = authField("Enter your email address", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
         form.addView(email);
         gap(form, 10);
         EditText password = authField("Password", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);

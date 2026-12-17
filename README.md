@@ -2,7 +2,7 @@
 
 BunkBuddy is a native Android attendance companion (Java).
 
-## Current build: 0.9.0
+## Current build: 0.9.1
 - Add subjects with attended and held class counts.
 - Record each class as attended or missed.
 - View per-subject attendance, progress bars, and an overall average.
@@ -36,8 +36,14 @@ Open this repository in Android Studio, allow Gradle sync, select an Android dev
 - compileSdk 35, minSdk 23
 
 
-## Authentication preview: 0.9.0
+## Authentication preview: 0.9.1
 - Added local on-device demo email/password sign-up and login screens.
 - Added password visibility controls and a Google sign-in entry point.
 - Google authentication and email verification are not active until Firebase/Google OAuth is configured.
 - Demo credentials are stored locally; do not use a real password. This is not production authentication.
+
+
+## Firebase preparation: 0.9.1
+- Prepared Firebase Authentication dependencies and Google Services Gradle plugin version declaration.
+- Add the Firebase project's `google-services.json` to `app/` and then apply the Google Services plugin before building.
+- Email/password and Google authentication are not connected until the Firebase app configuration and provider settings are completed.
