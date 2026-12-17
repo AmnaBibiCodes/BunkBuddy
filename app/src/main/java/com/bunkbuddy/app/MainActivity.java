@@ -197,7 +197,7 @@ public class MainActivity extends Activity {
         EditText attended = dialogField("Classes attended so far", InputType.TYPE_CLASS_NUMBER);
         EditText held = dialogField("Classes held so far", InputType.TYPE_CLASS_NUMBER);
         EditText threshold = dialogField("Required attendance (%)", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        threshold.setText(formatThreshold(s.threshold));
+        threshold.setText("75");
         form.addView(name); form.addView(attended); form.addView(held); form.addView(threshold);
         new AlertDialog.Builder(this).setTitle("Add a subject").setView(form)
             .setNegativeButton("Cancel", null)
@@ -296,7 +296,7 @@ public class MainActivity extends Activity {
     private void showSkipDialog(int index) {
         Subject s = subjects.get(index);
         EditText threshold = dialogField("Required attendance (%)", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        threshold.setText("75");
+        threshold.setText(formatThreshold(s.threshold));
         LinearLayout form = new LinearLayout(this);
         form.setPadding(dp(20), dp(8), dp(20), 0); form.addView(threshold);
         new AlertDialog.Builder(this).setTitle("Can I skip " + s.name + "?").setView(form)
