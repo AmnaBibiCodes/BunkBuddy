@@ -42,7 +42,9 @@ public class MainActivity extends Activity {
     private LinearLayout page, subjectList, historyList;
     private TextView overall, statsSummary;
     private EditText searchField;
-    private boolean sortLowestFirst = false;\n    private static final int PICK_TIMETABLE = 4107;\n    private XlsxTimetableReader.Workbook importedWorkbook;
+    private boolean sortLowestFirst = false;
+    private static final int PICK_TIMETABLE = 4107;
+    private XlsxTimetableReader.Workbook importedWorkbook;
 
     private static class Subject {
         String name;
