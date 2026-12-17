@@ -2,7 +2,7 @@
 
 BunkBuddy is a native Android attendance companion (Java).
 
-## Current build: 0.7.0
+## Current build: 0.8.0
 - Add subjects with attended and held class counts.
 - Record each class as attended or missed.
 - View per-subject attendance, progress bars, and an overall average.

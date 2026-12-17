@@ -18,6 +18,9 @@ import android.content.SharedPreferences;
 import android.content.Intent;
 import android.net.Uri;
 import android.widget.ProgressBar;
+import android.widget.ImageView;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
 
@@ -32,10 +35,10 @@ import java.util.Date;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
-    private final int ink = Color.rgb(36, 27, 47);
-    private final int paper = Color.rgb(250, 247, 242);
-    private final int accent = Color.rgb(197, 107, 75);
-    private final int muted = Color.rgb(105, 97, 110);
+    private final int ink = Color.rgb(18, 59, 42);
+    private final int paper = Color.rgb(243, 250, 245);
+    private final int accent = Color.rgb(22, 131, 74);
+    private final int muted = Color.rgb(91, 112, 99);
     private SharedPreferences prefs;
     private final ArrayList<Subject> subjects = new ArrayList<>();
     private final ArrayList<String> history = new ArrayList<>();
@@ -60,11 +63,39 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().setStatusBarColor(ink);
-        getWindow().setNavigationBarColor(ink);
+        getWindow().setStatusBarColor(Color.rgb(12, 72, 43));
+        getWindow().setNavigationBarColor(Color.rgb(12, 72, 43));
         prefs = getSharedPreferences("bunkbuddy_data", MODE_PRIVATE);
         loadData();
-        render();
+        showSplash();
+        new Handler(Looper.getMainLooper()).postDelayed(this::render, 1250);
+    }
+
+    private void showSplash() {
+        LinearLayout splash = new LinearLayout(this);
+        splash.setOrientation(LinearLayout.VERTICAL);
+        splash.setGravity(Gravity.CENTER);
+        splash.setPadding(dp(28), dp(28), dp(28), dp(28));
+        splash.setBackgroundColor(Color.rgb(232, 247, 236));
+
+        ImageView owl = new ImageView(this);
+        owl.setImageResource(R.drawable.bunkbuddy_owl);
+        owl.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(dp(220), dp(220));
+        splash.addView(owl, logoLp);
+
+        TextView name = text("BunkBuddy", 34, ink, true);
+        name.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(-1, -2);
+        nameLp.topMargin = dp(12);
+        splash.addView(name, nameLp);
+
+        TextView tagline = text("Track. Attend. Excel.", 15, muted, false);
+        tagline.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams taglineLp = new LinearLayout.LayoutParams(-1, -2);
+        taglineLp.topMargin = dp(5);
+        splash.addView(tagline, taglineLp);
+        setContentView(splash);
     }
 
     private void loadData() {
@@ -136,11 +167,11 @@ public class MainActivity extends Activity {
 
         LinearLayout hero = card();
         hero.setBackground(bg(ink, 20));
-        hero.addView(text("YOUR ATTENDANCE OVERVIEW", 11, Color.rgb(225,190,170), true));
+        hero.addView(text("YOUR ATTENDANCE OVERVIEW", 11, Color.rgb(185, 235, 198), true));
         gap(hero, 9);
         overall = text("0%", 34, Color.WHITE, true);
         hero.addView(overall);
-        hero.addView(text("Average attendance across your subjects", 13, Color.rgb(232,224,236), false));
+        hero.addView(text("Average attendance across your subjects", 13, Color.rgb(226, 242, 231), false));
         gap(hero, 8);
         statsSummary = text("0 subjects  •  0 attended  •  0 missed", 12, Color.rgb(232,224,236), false);
         hero.addView(statsSummary);
@@ -386,7 +417,7 @@ public class MainActivity extends Activity {
             (s.percent() + 1e-9 < s.threshold ? "Below requirement" :
             (s.percent() < s.threshold + 5 ? "At risk" : "On track"));
         int statusColor = status.equals("Below requirement") ? Color.rgb(190, 55, 55) :
-            (status.equals("At risk") ? accent : Color.rgb(54, 130, 91));
+            (status.equals("At risk") ? accent : Color.rgb(22, 131, 74));
         c.addView(text("Status: " + status + "  •  Required: " + formatThreshold(s.threshold) + "%", 12, statusColor, true));
         gap(c, 12);
         LinearLayout actions = new LinearLayout(this);
