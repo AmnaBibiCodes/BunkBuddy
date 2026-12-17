@@ -38,9 +38,9 @@ final class XlsxTimetableReader {
 
     static Workbook read(ContentResolver resolver, Uri uri) throws Exception {
         Map<String, byte[]> files = new LinkedHashMap<>();
-        try (InputStream source = resolver.openInputStream(uri);
-             ZipInputStream zip = new ZipInputStream(source)) {
-            if (source == null) throw new IllegalArgumentException("Could not open the selected file.");
+        InputStream opened = resolver.openInputStream(uri);
+        if (opened == null) throw new IllegalArgumentException("Could not open the selected file.");
+        try (InputStream source = opened; ZipInputStream zip = new ZipInputStream(source)) {
             ZipEntry entry;
             while ((entry = zip.getNextEntry()) != null) {
                 if (!entry.isDirectory()) {
