@@ -15,7 +15,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.content.SharedPreferences;
-import android.content.Intent;
+import android.content.Intent;\nimport android.net.Uri;
 import android.widget.ProgressBar;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -41,7 +41,7 @@ public class MainActivity extends Activity {
     private LinearLayout page, subjectList, historyList;
     private TextView overall, statsSummary;
     private EditText searchField;
-    private boolean sortLowestFirst = false;
+    private boolean sortLowestFirst = false;\n    private static final int PICK_TIMETABLE = 4107;\n    private XlsxTimetableReader.Workbook importedWorkbook;
 
     private static class Subject {
         String name;
@@ -105,6 +105,11 @@ public class MainActivity extends Activity {
         page.addView(text("BunkBuddy", 30, ink, true));
         gap(page, 4);
         page.addView(text("Your attendance, without the guesswork.", 14, muted, false));
+        Button importTimetable = smallButton("Upload Excel timetable");
+        LinearLayout.LayoutParams importLp = new LinearLayout.LayoutParams(-1, dp(46));
+        importLp.topMargin = dp(15);
+        page.addView(importTimetable, importLp);
+        importTimetable.setOnClickListener(v -> chooseTimetable());
 
         LinearLayout hero = card();
         hero.setBackground(bg(ink, 20));
@@ -160,10 +165,91 @@ public class MainActivity extends Activity {
         gap(page, 8); page.addView(historyList);
 
         gap(page, 18);
-        TextView note = text("Your data is saved on this phone. Timetable import and account sync will be added in later milestones.", 12, muted, false);
+        TextView note = text("Your data is saved on this phone. Timetable import reads Excel files locally; account sync is planned for a later milestone.", 12, muted, false);
         page.addView(note);
         setContentView(scroll);
         refreshContent();
+    }
+
+
+    private void chooseTimetable() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        startActivityForResult(pick, PICK_TIMETABLE);
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != PICK_TIMETABLE || resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+        try {
+            importedWorkbook = XlsxTimetableReader.read(getContentResolver(), uri);
+            ArrayList<String> names = new ArrayList<>();
+            for (XlsxTimetableReader.Sheet sheet : importedWorkbook.sheets) names.add(sheet.name);
+            chooseSheet(names);
+        } catch (Exception ex) {
+            showMessage("Couldn't read this Excel file. Please choose a valid .xlsx timetable. Details: " + ex.getMessage());
+        }
+    }
+
+    private void chooseSheet(ArrayList<String> names) {
+        String[] options = names.toArray(new String[0]);
+        new AlertDialog.Builder(this).setTitle("Choose timetable worksheet")
+            .setItems(options, (dialog, which) -> {
+                XlsxTimetableReader.Sheet selected = importedWorkbook.sheets.get(which);
+                ArrayList<String> sections = XlsxTimetableReader.sectionsFor(selected);
+                if (sections.isEmpty()) {
+                    showMessage("I couldn't detect degree/semester/section labels in this worksheet. Please choose a timetable sheet that includes labels such as BSCS V-A.");
+                    return;
+                }
+                chooseSection(selected, sections);
+            }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void chooseSection(XlsxTimetableReader.Sheet sheet, ArrayList<String> sections) {
+        String[] options = sections.toArray(new String[0]);
+        new AlertDialog.Builder(this).setTitle("Choose your semester and section")
+            .setItems(options, (dialog, which) -> previewImport(sheet, sections.get(which)))
+            .setNegativeButton("Back", (dialog, which) -> chooseSheet(sheetNames()))
+            .show();
+    }
+
+    private ArrayList<String> sheetNames() {
+        ArrayList<String> names = new ArrayList<>();
+        if (importedWorkbook != null)
+            for (XlsxTimetableReader.Sheet sheet : importedWorkbook.sheets) names.add(sheet.name);
+        return names;
+    }
+
+    private void previewImport(XlsxTimetableReader.Sheet sheet, String section) {
+        ArrayList<String> extracted = XlsxTimetableReader.subjectsFor(sheet, section);
+        String preview = XlsxTimetableReader.previewFor(sheet, section);
+        if (extracted.isEmpty()) {
+            showMessage("No subjects could be extracted for " + section + ". Try another section.");
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("Preview • " + section)
+            .setMessage("Worksheet: " + sheet.name + "\\nDetected subjects: " + extracted.size() + "\\n\\n" + preview +
+                "\\nThis preview is extracted from the selected Excel file. Check it before importing.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Import subjects", (dialog, which) -> {
+                int added = 0;
+                for (String name : extracted) {
+                    boolean exists = false;
+                    for (Subject s : subjects) if (s.name.equalsIgnoreCase(name)) { exists = true; break; }
+                    if (!exists) {
+                        subjects.add(new Subject(name, 0, 0));
+                        added++;
+                    }
+                }
+                addHistory("Imported " + added + " subjects from " + sheet.name + " • " + section);
+                prefs.edit().putString("timetable_section", section).putString("timetable_sheet", sheet.name).apply();
+                saveData();
+                refreshContent();
+                showMessage("Import complete. Added " + added + " new subjects. Existing subjects and attendance totals were kept unchanged. Review the subject list before recording attendance.");
+            }).show();
     }
 
     private void refreshContent() {

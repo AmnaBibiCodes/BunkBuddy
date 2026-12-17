@@ -2,7 +2,7 @@
 
 BunkBuddy is a native Android attendance companion (Java).
 
-## Current build: 0.5.0
+## Current build: 0.6.0
 - Add subjects with attended and held class counts.
 - Record each class as attended or missed.
 - View per-subject attendance, progress bars, and an overall average.
@@ -16,13 +16,13 @@ BunkBuddy is a native Android attendance companion (Java).
 - Review recent attendance activity.
 - Export subject totals and attendance history as a CSV-formatted report through Android's share menu.
 - Calculate whether missing one additional class would keep a subject at or above a chosen attendance threshold.
-- Subject data and history are saved locally on the device using SharedPreferences.
+- Subject data and history are saved locally on the device using SharedPreferences. Excel files are read on-device and are not uploaded to a server.
 
 ## Run
 Open this repository in Android Studio, allow Gradle sync, select an Android device, and press Run.
 
 ## Current limitations
-- Timetable Excel import is not implemented yet.
+- Excel timetable upload supports .xlsx files, worksheet selection, detected degree/semester/section selection, a class-period preview, and subject import. Parsing currently targets timetable grids with day labels in column C, section labels in column D, and period cells in E/F/G/H/J/K; other university layouts may need an adapter.
 - No account registration, email verification, or cloud sync yet.
 - The skip calculator is deterministic arithmetic, not the AI risk model.
 - Undo is available only for the latest history action and the subject must still exist.
