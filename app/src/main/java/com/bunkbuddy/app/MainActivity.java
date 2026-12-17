@@ -39,6 +39,7 @@ public class MainActivity extends Activity {
         String name;
         int attended;
         int held;
+        double threshold = 75.0;
         Subject(String name, int attended, int held) {
             this.name = name; this.attended = attended; this.held = held;
         }
@@ -60,7 +61,9 @@ public class MainActivity extends Activity {
             JSONArray saved = new JSONArray(prefs.getString("subjects", "[]"));
             for (int i = 0; i < saved.length(); i++) {
                 JSONObject o = saved.getJSONObject(i);
-                subjects.add(new Subject(o.getString("name"), o.getInt("attended"), o.getInt("held")));
+                Subject subject = new Subject(o.getString("name"), o.getInt("attended"), o.getInt("held"));
+                subject.threshold = o.optDouble("threshold", 75.0);
+                subjects.add(subject);
             }
             JSONArray logs = new JSONArray(prefs.getString("history", "[]"));
             for (int i = 0; i < logs.length(); i++) history.add(logs.getString(i));
@@ -73,6 +76,7 @@ public class MainActivity extends Activity {
             for (Subject s : subjects) {
                 JSONObject o = new JSONObject();
                 o.put("name", s.name); o.put("attended", s.attended); o.put("held", s.held);
+                o.put("threshold", s.threshold);
                 saved.put(o);
             }
             JSONArray logs = new JSONArray();
@@ -107,7 +111,7 @@ public class MainActivity extends Activity {
         subjectList = new LinearLayout(this); subjectList.setOrientation(1);
         gap(page, 10); page.addView(subjectList);
 
-        rowTitle(page, "Attendance history", null, null);
+        rowTitle(page, "Attendance history", "Undo last class", this::undoLastAttendance);
         historyList = new LinearLayout(this); historyList.setOrientation(1);
         gap(page, 8); page.addView(historyList);
 
@@ -151,7 +155,14 @@ public class MainActivity extends Activity {
         gap(c, 5);
         c.addView(text(String.format(Locale.getDefault(), "%d attended / %d held  •  %.1f%%", s.attended, s.held, s.percent()), 13, muted, false));
         gap(c, 5);
-        c.addView(text("Safe skips at 75%: " + safeSkips(s, 75), 12, accent, true));
+        c.addView(text("Safe skips at " + formatThreshold(s.threshold) + "%: " + safeSkips(s, s.threshold), 12, accent, true));
+        gap(c, 4);
+        String status = s.held == 0 ? "No classes recorded yet" :
+            (s.percent() + 1e-9 < s.threshold ? "Below requirement" :
+            (s.percent() < s.threshold + 5 ? "At risk" : "On track"));
+        int statusColor = status.equals("Below requirement") ? Color.rgb(190, 55, 55) :
+            (status.equals("At risk") ? accent : Color.rgb(54, 130, 91));
+        c.addView(text("Status: " + status + "  •  Required: " + formatThreshold(s.threshold) + "%", 12, statusColor, true));
         gap(c, 12);
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
@@ -185,7 +196,9 @@ public class MainActivity extends Activity {
         EditText name = dialogField("Subject name", InputType.TYPE_CLASS_TEXT);
         EditText attended = dialogField("Classes attended so far", InputType.TYPE_CLASS_NUMBER);
         EditText held = dialogField("Classes held so far", InputType.TYPE_CLASS_NUMBER);
-        form.addView(name); form.addView(attended); form.addView(held);
+        EditText threshold = dialogField("Required attendance (%)", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        threshold.setText(formatThreshold(s.threshold));
+        form.addView(name); form.addView(attended); form.addView(held); form.addView(threshold);
         new AlertDialog.Builder(this).setTitle("Add a subject").setView(form)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Save", (d, w) -> {
@@ -193,8 +206,11 @@ public class MainActivity extends Activity {
                 try {
                     int a = Integer.parseInt(attended.getText().toString().trim());
                     int h = Integer.parseInt(held.getText().toString().trim());
-                    if (n.isEmpty() || a < 0 || h < 0 || a > h) throw new Exception();
-                    subjects.add(new Subject(n, a, h));
+                    double r = Double.parseDouble(threshold.getText().toString().trim());
+                    if (n.isEmpty() || a < 0 || h < 0 || a > h || r <= 0 || r > 100) throw new Exception();
+                    Subject added = new Subject(n, a, h);
+                    added.threshold = r;
+                    subjects.add(added);
                     addHistory("Added subject: " + n);
                     saveData(); refreshContent();
                 } catch (Exception ex) { showMessage("Please enter a subject name and valid class counts (attended cannot exceed held)."); }
@@ -215,10 +231,12 @@ public class MainActivity extends Activity {
         EditText name = dialogField("Subject name", InputType.TYPE_CLASS_TEXT);
         EditText attended = dialogField("Classes attended so far", InputType.TYPE_CLASS_NUMBER);
         EditText held = dialogField("Classes held so far", InputType.TYPE_CLASS_NUMBER);
+        EditText threshold = dialogField("Required attendance (%)", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         name.setText(s.name);
         attended.setText(String.valueOf(s.attended));
         held.setText(String.valueOf(s.held));
-        form.addView(name); form.addView(attended); form.addView(held);
+        threshold.setText(formatThreshold(s.threshold));
+        form.addView(name); form.addView(attended); form.addView(held); form.addView(threshold);
         new AlertDialog.Builder(this).setTitle("Edit subject")
             .setView(form).setNegativeButton("Cancel", null)
             .setPositiveButton("Save changes", (d, w) -> {
@@ -226,13 +244,14 @@ public class MainActivity extends Activity {
                 try {
                     int a = Integer.parseInt(attended.getText().toString().trim());
                     int h = Integer.parseInt(held.getText().toString().trim());
-                    if (n.isEmpty() || a < 0 || h < 0 || a > h) throw new Exception();
+                    double r = Double.parseDouble(threshold.getText().toString().trim());
+                    if (n.isEmpty() || a < 0 || h < 0 || a > h || r <= 0 || r > 100) throw new Exception();
                     String oldName = s.name;
-                    s.name = n; s.attended = a; s.held = h;
+                    s.name = n; s.attended = a; s.held = h; s.threshold = r;
                     addHistory("Edited subject: " + oldName);
                     saveData(); refreshContent();
                 } catch (Exception ex) {
-                    showMessage("Please enter a subject name and valid class counts (attended cannot exceed held).");
+                    showMessage("Enter a subject name, valid class counts, and a requirement between 1 and 100%.");
                 }
             }).show();
     }
@@ -261,10 +280,16 @@ public class MainActivity extends Activity {
 
     private void recordClass(int index, boolean attended) {
         Subject s = subjects.get(index);
+        int previousAttended = s.attended;
+        int previousHeld = s.held;
         s.held++;
         if (attended) s.attended++;
         String stamp = new SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(new Date());
-        addHistory((attended ? "Attended" : "Missed") + " • " + s.name + " • " + stamp);
+        String entry = (attended ? "Attended" : "Missed") + " • " + s.name + " • " + stamp;
+        addHistory(entry);
+        prefs.edit().putInt("undo_index", index).putString("undo_name", s.name)
+            .putInt("undo_attended", previousAttended).putInt("undo_held", previousHeld)
+            .putString("undo_entry", entry).apply();
         saveData(); refreshContent();
     }
 
@@ -289,6 +314,30 @@ public class MainActivity extends Activity {
             }).show();
     }
 
+    private void undoLastAttendance() {
+        String entry = prefs.getString("undo_entry", null);
+        if (entry == null || history.isEmpty() || !entry.equals(history.get(history.size() - 1))) {
+            showMessage("There is no latest attendance entry available to undo. Undo works only for the most recent history action.");
+            return;
+        }
+        int index = prefs.getInt("undo_index", -1);
+        String name = prefs.getString("undo_name", "");
+        if (index < 0 || index >= subjects.size() || !subjects.get(index).name.equals(name)) {
+            showMessage("The subject for that entry is no longer available, so it cannot be undone.");
+            return;
+        }
+        Subject s = subjects.get(index);
+        s.attended = prefs.getInt("undo_attended", s.attended);
+        s.held = prefs.getInt("undo_held", s.held);
+        history.remove(history.size() - 1);
+        prefs.edit().remove("undo_entry").apply();
+        addHistory("Undid last class entry for " + name);
+        saveData(); refreshContent();
+    }
+    private String formatThreshold(double value) {
+        return value == Math.floor(value) ? String.valueOf((int)value) :
+            String.format(Locale.getDefault(), "%.1f", value);
+    }
     private void addHistory(String item) { history.add(item); }
     private void showMessage(String message) { new AlertDialog.Builder(this).setMessage(message).setPositiveButton("OK", null).show(); }
     private TextView emptyMessage(String message) {
