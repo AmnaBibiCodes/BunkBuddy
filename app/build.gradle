@@ -8,7 +8,7 @@ android {
     compileSdk 35
     defaultConfig {
         applicationId 'com.bunkbuddy.app'
-        minSdk 23
+        minSdk 24
         targetSdk 35
         versionCode 10
         versionName '0.9.1'
