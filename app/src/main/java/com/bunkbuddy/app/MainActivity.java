@@ -38,6 +38,13 @@ import java.util.Date;
 import java.util.Locale;
 import java.security.MessageDigest;
 import java.nio.charset.StandardCharsets;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+
+import org.tensorflow.lite.Interpreter;
 
 public class MainActivity extends Activity {
     private final int ink = Color.rgb(18, 59, 42);
@@ -55,6 +62,7 @@ public class MainActivity extends Activity {
     private boolean sortLowestFirst = false;
     private static final int PICK_TIMETABLE = 4107;
     private XlsxTimetableReader.Workbook importedWorkbook;
+    private Interpreter riskInterpreter;
 
     private static class Subject {
         String name;
@@ -65,6 +73,14 @@ public class MainActivity extends Activity {
             this.name = name; this.attended = attended; this.held = held;
         }
         double percent() { return held == 0 ? 0 : attended * 100.0 / held; }
+    }
+
+    private static class RecentAttendance {
+        int count;
+        int missed;
+        double rate() {
+            return count > 0 ? missed / (double) count : 0.0;
+        }
     }
 
     @Override public void onCreate(Bundle state) {
@@ -673,6 +689,10 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, dp(44), 1);
         sp.leftMargin = dp(8); actions.addView(skip, sp);
         c.addView(actions);
+        Button aiRisk = smallButton("Check AI attendance risk");
+        LinearLayout.LayoutParams aiRiskLp = new LinearLayout.LayoutParams(-1, dp(42));
+        aiRiskLp.topMargin = dp(7);
+        c.addView(aiRisk, aiRiskLp);
         LinearLayout manage = new LinearLayout(this);
         manage.setOrientation(LinearLayout.HORIZONTAL);
         Button edit = smallButton("Edit subject");
@@ -684,6 +704,7 @@ public class MainActivity extends Activity {
         c.addView(manage);
         mark.setOnClickListener(v -> showMarkDialog(index));
         skip.setOnClickListener(v -> showSkipDialog(index));
+        aiRisk.setOnClickListener(v -> showAiRiskDialog(index));
         edit.setOnClickListener(v -> showEditSubject(index));
         delete.setOnClickListener(v -> confirmDeleteSubject(index));
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
@@ -792,6 +813,132 @@ public class MainActivity extends Activity {
             .putInt("undo_attended", previousAttended).putInt("undo_held", previousHeld)
             .putString("undo_entry", entry).apply();
         saveData(); refreshContent();
+    }
+
+    private RecentAttendance recentAttendanceFor(Subject subject) {
+        RecentAttendance recent = new RecentAttendance();
+        String attendedPrefix = "Attended • " + subject.name + " • ";
+        String missedPrefix = "Missed • " + subject.name + " • ";
+        for (int i = history.size() - 1; i >= 0 && recent.count < 5; i--) {
+            String entry = history.get(i);
+            if (entry.startsWith(attendedPrefix)) {
+                recent.count++;
+            } else if (entry.startsWith(missedPrefix)) {
+                recent.count++;
+                recent.missed++;
+            }
+        }
+        return recent;
+    }
+
+    private void showAiRiskDialog(int index) {
+        Subject subject = subjects.get(index);
+        EditText remainingField = dialogField(
+            "Estimated classes remaining (5–60)",
+            InputType.TYPE_CLASS_NUMBER
+        );
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(8), dp(20), 0);
+        form.addView(text(
+            "The model uses your attendance totals, required percentage, recent attendance history, and your estimate of remaining classes.",
+            13, muted, false
+        ));
+        gap(form, 8);
+        form.addView(remainingField);
+
+        new AlertDialog.Builder(this)
+            .setTitle("AI risk • " + subject.name)
+            .setView(form)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Estimate risk", (dialog, which) -> {
+                try {
+                    int remaining = Integer.parseInt(
+                        remainingField.getText().toString().trim()
+                    );
+                    if (remaining < 5 || remaining > 60) {
+                        showMessage("Enter an estimate between 5 and 60 remaining classes.");
+                        return;
+                    }
+                    RecentAttendance recent = recentAttendanceFor(subject);
+                    double recentRate = recent.count > 0
+                        ? recent.rate()
+                        : (subject.held > 0
+                            ? (subject.held - subject.attended) / (double) subject.held
+                            : 0.0);
+                    runAiRiskEstimate(subject, remaining, recentRate, recent.count);
+                } catch (NumberFormatException ex) {
+                    showMessage("Enter how many classes you expect to remain (5–60).");
+                }
+            })
+            .show();
+    }
+
+    private void runAiRiskEstimate(
+        Subject subject, int remaining, double recentAbsenceRate, int recentSamples
+    ) {
+        try {
+            Interpreter interpreter = getRiskInterpreter();
+            float[][] input = new float[][] {{
+                (float) subject.attended,
+                (float) (subject.held - subject.attended),
+                (float) remaining,
+                (float) subject.threshold,
+                (float) recentAbsenceRate
+            }};
+            float[][] output = new float[1][1];
+            interpreter.run(input, output);
+            float probability = Math.max(0.0f, Math.min(1.0f, output[0][0]));
+            String riskLabel = probability >= 0.5f ? "Higher risk" : "Lower risk";
+            String historyNote = recentSamples > 0
+                ? "Recent absence rate: " + String.format(Locale.getDefault(), "%.1f%%", recentAbsenceRate * 100.0)
+                    + " (latest " + recentSamples + " recorded classes)."
+                : "No individual class entries were found, so the overall absence rate was used instead.";
+            String message = String.format(
+                Locale.getDefault(),
+                "%s\nEstimated risk score: %.1f%%\n\n",
+                riskLabel, probability * 100.0f
+            ) + historyNote
+                + "\n\nThis is an experimental model trained on synthetic attendance data. It is a prototype estimate, not a verified prediction of your real-world result.";
+            showMessage(message);
+        } catch (Exception ex) {
+            showMessage("The AI model could not run. Check that bunkbuddy_attendance_risk.tflite is in app/src/main/assets. Details: "
+                + (ex.getMessage() == null ? "Unknown model error." : ex.getMessage()));
+        }
+    }
+
+    private Interpreter getRiskInterpreter() throws IOException {
+        if (riskInterpreter != null) return riskInterpreter;
+
+        byte[] modelBytes;
+        try (InputStream input = getAssets().open("bunkbuddy_attendance_risk.tflite");
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[4096];
+            int read;
+            while ((read = input.read(buffer)) != -1) {
+                output.write(buffer, 0, read);
+            }
+            modelBytes = output.toByteArray();
+        }
+
+        ByteBuffer modelBuffer = ByteBuffer
+            .allocateDirect(modelBytes.length)
+            .order(ByteOrder.nativeOrder());
+        modelBuffer.put(modelBytes);
+        modelBuffer.rewind();
+
+        Interpreter.Options options = new Interpreter.Options();
+        options.setNumThreads(2);
+        riskInterpreter = new Interpreter(modelBuffer, options);
+        return riskInterpreter;
+    }
+
+    @Override protected void onDestroy() {
+        if (riskInterpreter != null) {
+            riskInterpreter.close();
+            riskInterpreter = null;
+        }
+        super.onDestroy();
     }
 
     private void showSkipDialog(int index) {
