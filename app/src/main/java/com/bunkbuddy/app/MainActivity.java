@@ -150,6 +150,8 @@ public class MainActivity extends Activity {
         c.addView(text(s.name, 17, ink, true));
         gap(c, 5);
         c.addView(text(String.format(Locale.getDefault(), "%d attended / %d held  •  %.1f%%", s.attended, s.held, s.percent()), 13, muted, false));
+        gap(c, 5);
+        c.addView(text("Safe skips at 75%: " + safeSkips(s, 75), 12, accent, true));
         gap(c, 12);
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
@@ -159,8 +161,19 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, dp(44), 1);
         sp.leftMargin = dp(8); actions.addView(skip, sp);
         c.addView(actions);
+        LinearLayout manage = new LinearLayout(this);
+        manage.setOrientation(LinearLayout.HORIZONTAL);
+        Button edit = smallButton("Edit subject");
+        Button delete = smallButton("Delete");
+        LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(0, dp(42), 1);
+        mp.topMargin = dp(7); manage.addView(edit, mp);
+        LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(0, dp(42), 1);
+        dp.leftMargin = dp(8); dp.topMargin = dp(7); manage.addView(delete, dp);
+        c.addView(manage);
         mark.setOnClickListener(v -> showMarkDialog(index));
         skip.setOnClickListener(v -> showSkipDialog(index));
+        edit.setOnClickListener(v -> showEditSubject(index));
+        delete.setOnClickListener(v -> confirmDeleteSubject(index));
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
         cp.bottomMargin = dp(10); subjectList.addView(c, cp);
     }
@@ -185,6 +198,55 @@ public class MainActivity extends Activity {
                     addHistory("Added subject: " + n);
                     saveData(); refreshContent();
                 } catch (Exception ex) { showMessage("Please enter a subject name and valid class counts (attended cannot exceed held)."); }
+            }).show();
+    }
+
+    private int safeSkips(Subject s, double required) {
+        if (s.held == 0 || required <= 0) return 0;
+        double possible = (s.attended * 100.0 / required) - s.held;
+        return Math.max(0, (int)Math.floor(possible + 1e-9));
+    }
+
+    private void showEditSubject(int index) {
+        Subject s = subjects.get(index);
+        LinearLayout form = new LinearLayout(this);
+        form.setPadding(dp(18), dp(8), dp(18), 0);
+        form.setOrientation(1);
+        EditText name = dialogField("Subject name", InputType.TYPE_CLASS_TEXT);
+        EditText attended = dialogField("Classes attended so far", InputType.TYPE_CLASS_NUMBER);
+        EditText held = dialogField("Classes held so far", InputType.TYPE_CLASS_NUMBER);
+        name.setText(s.name);
+        attended.setText(String.valueOf(s.attended));
+        held.setText(String.valueOf(s.held));
+        form.addView(name); form.addView(attended); form.addView(held);
+        new AlertDialog.Builder(this).setTitle("Edit subject")
+            .setView(form).setNegativeButton("Cancel", null)
+            .setPositiveButton("Save changes", (d, w) -> {
+                String n = name.getText().toString().trim();
+                try {
+                    int a = Integer.parseInt(attended.getText().toString().trim());
+                    int h = Integer.parseInt(held.getText().toString().trim());
+                    if (n.isEmpty() || a < 0 || h < 0 || a > h) throw new Exception();
+                    String oldName = s.name;
+                    s.name = n; s.attended = a; s.held = h;
+                    addHistory("Edited subject: " + oldName);
+                    saveData(); refreshContent();
+                } catch (Exception ex) {
+                    showMessage("Please enter a subject name and valid class counts (attended cannot exceed held).");
+                }
+            }).show();
+    }
+
+    private void confirmDeleteSubject(int index) {
+        Subject s = subjects.get(index);
+        new AlertDialog.Builder(this).setTitle("Delete " + s.name + "?")
+            .setMessage("This removes the subject and its attendance totals from this phone. Existing history entries will remain.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Delete", (d, w) -> {
+                String removed = s.name;
+                subjects.remove(index);
+                addHistory("Deleted subject: " + removed);
+                saveData(); refreshContent();
             }).show();
     }
 
