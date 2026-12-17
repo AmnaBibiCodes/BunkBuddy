@@ -1,22 +1,26 @@
 # BunkBuddy
 
-BunkBuddy is a native Android attendance companion for university students.
+BunkBuddy is a native Android attendance companion (Java).
 
-## Android Studio starter (v0.1.0)
-- Native Java Android app.
-- Dashboard starter screen.
-- Working one-class "Can I skip?" attendance calculation.
-- Gradle 8.7 / Android Gradle Plugin 8.6.1 / JDK 17.
+## Current build: 0.2.0
+- Add subjects with attended and held class counts.
+- Record each class as attended or missed.
+- View per-subject attendance and an overall average.
+- Review recent attendance activity.
+- Calculate whether missing one additional class would keep a subject at or above a chosen attendance threshold.
+- Subject data and history are saved locally on the device using SharedPreferences.
 
 ## Run
-1. Clone or download this repository.
-2. Open the repository root in Android Studio.
-3. Install Android SDK Platform 35 if prompted and allow Gradle sync.
-4. Connect an Android phone with USB debugging and press Run.
-
-The first Gradle sync downloads Gradle and Android Gradle Plugin, so internet is required. Keep the project and Gradle cache on D: if C: space is limited.
+Open this repository in Android Studio, allow Gradle sync, select an Android device, and press Run.
 
 ## Current limitations
-Login, email verification, Excel timetable import, saved attendance history, and the trained AI predictor are not implemented in this first milestone. The attendance check is a deterministic calculation, not AI.
+- Timetable Excel import is not implemented yet.
+- No account registration, email verification, or cloud sync yet.
+- The skip calculator is deterministic arithmetic, not the AI risk model.
+- The AI model in \`ai_model/\` is a separate training project and is not yet integrated into the Android app.
 
-The existing `ai_model/` folder contains the separate model-training starter. It is not yet connected to the Android app.
+## Technology
+- Java native Android app
+- Android Gradle Plugin 8.6.1
+- Gradle 8.7
+- compileSdk 35, minSdk 23

@@ -1,10 +1,12 @@
 package com.bunkbuddy.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.os.Bundle;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
@@ -12,115 +14,257 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.content.SharedPreferences;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.Locale;
 
 public class MainActivity extends Activity {
     private final int ink = Color.rgb(36, 27, 47);
     private final int paper = Color.rgb(250, 247, 242);
     private final int accent = Color.rgb(197, 107, 75);
-    private EditText attended, held, required;
-    private TextView result;
+    private final int muted = Color.rgb(105, 97, 110);
+    private SharedPreferences prefs;
+    private final ArrayList<Subject> subjects = new ArrayList<>();
+    private final ArrayList<String> history = new ArrayList<>();
+    private LinearLayout page, subjectList, historyList;
+    private TextView overall, emptySubjects, emptyHistory;
+
+    private static class Subject {
+        String name;
+        int attended;
+        int held;
+        Subject(String name, int attended, int held) {
+            this.name = name; this.attended = attended; this.held = held;
+        }
+        double percent() { return held == 0 ? 0 : attended * 100.0 / held; }
+    }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().setStatusBarColor(ink);
         getWindow().setNavigationBarColor(ink);
+        prefs = getSharedPreferences("bunkbuddy_data", MODE_PRIVATE);
+        loadData();
+        render();
+    }
+
+    private void loadData() {
+        subjects.clear(); history.clear();
+        try {
+            JSONArray saved = new JSONArray(prefs.getString("subjects", "[]"));
+            for (int i = 0; i < saved.length(); i++) {
+                JSONObject o = saved.getJSONObject(i);
+                subjects.add(new Subject(o.getString("name"), o.getInt("attended"), o.getInt("held")));
+            }
+            JSONArray logs = new JSONArray(prefs.getString("history", "[]"));
+            for (int i = 0; i < logs.length(); i++) history.add(logs.getString(i));
+        } catch (Exception ignored) { }
+    }
+
+    private void saveData() {
+        try {
+            JSONArray saved = new JSONArray();
+            for (Subject s : subjects) {
+                JSONObject o = new JSONObject();
+                o.put("name", s.name); o.put("attended", s.attended); o.put("held", s.held);
+                saved.put(o);
+            }
+            JSONArray logs = new JSONArray();
+            for (String item : history) logs.put(item);
+            prefs.edit().putString("subjects", saved.toString()).putString("history", logs.toString()).apply();
+        } catch (Exception ignored) { }
+    }
+
+    private void render() {
         ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
         scroll.setBackgroundColor(paper);
-        LinearLayout page = new LinearLayout(this);
+        page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(22), dp(28), dp(22), dp(30));
+        page.setPadding(dp(20), dp(25), dp(20), dp(30));
         scroll.addView(page);
 
         page.addView(text("BunkBuddy", 30, ink, true));
-        gap(page, 6);
-        page.addView(text("Your attendance, without the guesswork.", 14, Color.rgb(105,97,110), false));
+        gap(page, 4);
+        page.addView(text("Your attendance, without the guesswork.", 14, muted, false));
 
         LinearLayout hero = card();
-        hero.setBackground(bg(ink, 22));
-        hero.addView(text("YOUR CAMPUS COMPANION", 11, Color.rgb(225,190,170), true));
-        gap(hero, 12);
-        hero.addView(text("Stay in control\nof your attendance.", 25, Color.WHITE, true));
-        gap(hero, 10);
-        hero.addView(text("Set up your timetable and track every class. Your dashboard starts here.", 14, Color.rgb(232,224,236), false));
-        gap(page, 24); page.addView(hero);
+        hero.setBackground(bg(ink, 20));
+        hero.addView(text("YOUR ATTENDANCE OVERVIEW", 11, Color.rgb(225,190,170), true));
+        gap(hero, 9);
+        overall = text("0%", 34, Color.WHITE, true);
+        hero.addView(overall);
+        hero.addView(text("Average attendance across your subjects", 13, Color.rgb(232,224,236), false));
+        gap(page, 20); page.addView(hero);
 
-        gap(page, 25); page.addView(text("Quick attendance check", 20, ink, true));
-        gap(page, 6);
-        page.addView(text("Try the calculator with one subject. Your official university policy may differ.", 13, Color.rgb(105,97,110), false));
-        LinearLayout form = card();
-        gap(page, 14); page.addView(form);
-        attended = field(form, "Classes attended", "e.g. 18");
-        held = field(form, "Classes held so far", "e.g. 20");
-        required = field(form, "Required attendance (%)", "e.g. 75");
-        Button check = new Button(this);
-        check.setText("Can I skip the next class?");
-        check.setAllCaps(false); check.setTextColor(Color.WHITE); check.setTextSize(15);
-        check.setBackground(bg(accent, 14));
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, dp(52));
-        bp.topMargin = dp(16); form.addView(check, bp);
-        result = text("Your result will appear here.", 14, ink, true);
-        result.setPadding(dp(14),dp(14),dp(14),dp(14));
-        result.setBackground(bg(Color.rgb(246,239,232),14));
-        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1,-2);
-        rp.topMargin = dp(12); form.addView(result,rp);
-        check.setOnClickListener(v -> calculate());
+        rowTitle(page, "My subjects", "Add subject", this::showAddSubject);
+        subjectList = new LinearLayout(this); subjectList.setOrientation(1);
+        gap(page, 10); page.addView(subjectList);
 
-        gap(page,25); page.addView(text("Coming next", 20, ink, true));
-        feature(page, "01", "Timetable import", "Upload your department Excel timetable.");
-        feature(page, "02", "Attendance tracking", "Mark attended or missed classes and review history.");
-        feature(page, "03", "AI risk prediction", "Estimate whether you may fall below the required threshold.");
-        gap(page,22);
-        TextView footer=text("BUNKBUDDY  •  FIRST BUILD 0.1.0",10,Color.rgb(130,120,133),true);
-        footer.setGravity(Gravity.CENTER); page.addView(footer);
+        rowTitle(page, "Attendance history", null, null);
+        historyList = new LinearLayout(this); historyList.setOrientation(1);
+        gap(page, 8); page.addView(historyList);
+
+        gap(page, 18);
+        TextView note = text("Your data is saved on this phone. Timetable import and account sync will be added in later milestones.", 12, muted, false);
+        page.addView(note);
         setContentView(scroll);
+        refreshContent();
     }
 
-    private void calculate() {
-        try {
-            int a=Integer.parseInt(attended.getText().toString().trim());
-            int h=Integer.parseInt(held.getText().toString().trim());
-            double r=Double.parseDouble(required.getText().toString().trim());
-            if(h<=0 || a<0 || a>h || r<=0 || r>100) throw new IllegalArgumentException();
-            double after=100.0*a/(h+1.0);
-            if(after+1e-9>=r) result.setText(String.format("You can miss one more class and remain at %.1f%% (required: %.1f%%).",after,r));
-            else result.setText(String.format("Skipping the next class would drop you to %.1f%%. Required: %.1f%%.",after,r));
-        } catch(Exception ex) {
-            result.setText("Enter valid numbers. Attended classes must be between 0 and classes held; required attendance must be 1–100.");
+    private void refreshContent() {
+        double total = 0; int count = 0;
+        for (Subject s : subjects) if (s.held > 0) { total += s.percent(); count++; }
+        overall.setText(count == 0 ? "—" : String.format(Locale.getDefault(), "%.1f%%", total / count));
+
+        subjectList.removeAllViews();
+        if (subjects.isEmpty()) {
+            subjectList.addView(emptyMessage("No subjects yet. Tap Add subject to create your first one."));
+        } else {
+            for (int i = 0; i < subjects.size(); i++) addSubjectCard(i);
+        }
+
+        historyList.removeAllViews();
+        if (history.isEmpty()) historyList.addView(emptyMessage("Your class activity will appear here."));
+        else {
+            int shown = Math.min(12, history.size());
+            for (int i = history.size() - 1; i >= history.size() - shown; i--) {
+                TextView item = text(history.get(i), 12, ink, false);
+                item.setPadding(dp(12), dp(11), dp(12), dp(11));
+                item.setBackground(bg(Color.WHITE, 10));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+                lp.bottomMargin = dp(6); historyList.addView(item, lp);
+            }
         }
     }
-    private EditText field(LinearLayout parent,String label,String hint) {
-        TextView l=text(label,13,ink,true);
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
-        lp.topMargin=dp(10); parent.addView(l,lp);
-        EditText e=new EditText(this); e.setSingleLine(true); e.setTextSize(15);
-        e.setHint(hint); e.setInputType(2); e.setPadding(dp(12),0,dp(12),0);
-        e.setBackground(bg(Color.rgb(250,247,242),10));
-        LinearLayout.LayoutParams ep=new LinearLayout.LayoutParams(-1,dp(48));
-        ep.topMargin=dp(6); parent.addView(e,ep); return e;
+
+    private void addSubjectCard(int index) {
+        Subject s = subjects.get(index);
+        LinearLayout c = card();
+        c.addView(text(s.name, 17, ink, true));
+        gap(c, 5);
+        c.addView(text(String.format(Locale.getDefault(), "%d attended / %d held  •  %.1f%%", s.attended, s.held, s.percent()), 13, muted, false));
+        gap(c, 12);
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        Button mark = smallButton("Mark a class");
+        Button skip = smallButton("Can I skip?");
+        actions.addView(mark, new LinearLayout.LayoutParams(0, dp(44), 1));
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, dp(44), 1);
+        sp.leftMargin = dp(8); actions.addView(skip, sp);
+        c.addView(actions);
+        mark.setOnClickListener(v -> showMarkDialog(index));
+        skip.setOnClickListener(v -> showSkipDialog(index));
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
+        cp.bottomMargin = dp(10); subjectList.addView(c, cp);
     }
-    private void feature(LinearLayout p,String n,String title,String desc) {
-        LinearLayout c=card(); c.setOrientation(LinearLayout.HORIZONTAL);
-        TextView num=text(n,13,accent,true); num.setGravity(Gravity.CENTER);
-        num.setBackground(bg(Color.rgb(246,239,232),12));
-        c.addView(num,new LinearLayout.LayoutParams(dp(42),dp(42)));
-        LinearLayout col=new LinearLayout(this); col.setOrientation(1);
-        col.setPadding(dp(12),0,0,0); col.addView(text(title,15,ink,true));
-        col.addView(text(desc,12,Color.rgb(105,97,110),false));
-        c.addView(col,new LinearLayout.LayoutParams(0,-2,1));
-        LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);
-        cp.topMargin=dp(10); p.addView(c,cp);
+
+    private void showAddSubject() {
+        LinearLayout form = new LinearLayout(this);
+        form.setPadding(dp(18), dp(8), dp(18), 0);
+        form.setOrientation(1);
+        EditText name = dialogField("Subject name", InputType.TYPE_CLASS_TEXT);
+        EditText attended = dialogField("Classes attended so far", InputType.TYPE_CLASS_NUMBER);
+        EditText held = dialogField("Classes held so far", InputType.TYPE_CLASS_NUMBER);
+        form.addView(name); form.addView(attended); form.addView(held);
+        new AlertDialog.Builder(this).setTitle("Add a subject").setView(form)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save", (d, w) -> {
+                String n = name.getText().toString().trim();
+                try {
+                    int a = Integer.parseInt(attended.getText().toString().trim());
+                    int h = Integer.parseInt(held.getText().toString().trim());
+                    if (n.isEmpty() || a < 0 || h < 0 || a > h) throw new Exception();
+                    subjects.add(new Subject(n, a, h));
+                    addHistory("Added subject: " + n);
+                    saveData(); refreshContent();
+                } catch (Exception ex) { showMessage("Please enter a subject name and valid class counts (attended cannot exceed held)."); }
+            }).show();
+    }
+
+    private void showMarkDialog(int index) {
+        Subject s = subjects.get(index);
+        new AlertDialog.Builder(this).setTitle("Record " + s.name)
+            .setMessage("What happened in this class?")
+            .setPositiveButton("Attended", (d, w) -> recordClass(index, true))
+            .setNegativeButton("Missed", (d, w) -> recordClass(index, false))
+            .setNeutralButton("Cancel", null).show();
+    }
+
+    private void recordClass(int index, boolean attended) {
+        Subject s = subjects.get(index);
+        s.held++;
+        if (attended) s.attended++;
+        String stamp = new SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(new Date());
+        addHistory((attended ? "Attended" : "Missed") + " • " + s.name + " • " + stamp);
+        saveData(); refreshContent();
+    }
+
+    private void showSkipDialog(int index) {
+        Subject s = subjects.get(index);
+        EditText threshold = dialogField("Required attendance (%)", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        threshold.setText("75");
+        LinearLayout form = new LinearLayout(this);
+        form.setPadding(dp(20), dp(8), dp(20), 0); form.addView(threshold);
+        new AlertDialog.Builder(this).setTitle("Can I skip " + s.name + "?").setView(form)
+            .setNegativeButton("Close", null)
+            .setPositiveButton("Calculate", (d, w) -> {
+                try {
+                    double required = Double.parseDouble(threshold.getText().toString().trim());
+                    if (required <= 0 || required > 100 || s.held < 0) throw new Exception();
+                    double after = 100.0 * s.attended / (s.held + 1.0);
+                    String message = after + 1e-9 >= required
+                        ? String.format(Locale.getDefault(), "If you miss one more class, your attendance will be %.1f%%. You will remain at or above %.1f%%.", after, required)
+                        : String.format(Locale.getDefault(), "If you miss one more class, your attendance will fall to %.1f%%, below the %.1f%% requirement.", after, required);
+                    showMessage(message);
+                } catch (Exception ex) { showMessage("Enter a valid requirement between 1 and 100."); }
+            }).show();
+    }
+
+    private void addHistory(String item) { history.add(item); }
+    private void showMessage(String message) { new AlertDialog.Builder(this).setMessage(message).setPositiveButton("OK", null).show(); }
+    private TextView emptyMessage(String message) {
+        TextView t = text(message, 13, muted, false);
+        t.setPadding(dp(14), dp(16), dp(14), dp(16)); t.setBackground(bg(Color.WHITE, 14)); return t;
+    }
+    private EditText dialogField(String hint, int inputType) {
+        EditText e = new EditText(this); e.setHint(hint); e.setInputType(inputType);
+        e.setSingleLine(true); e.setTextSize(15); return e;
+    }
+    private void rowTitle(LinearLayout parent, String title, String action, Runnable callback) {
+        LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView label = text(title, 20, ink, true);
+        row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
+        if (action != null) {
+            Button b = smallButton(action); row.addView(b);
+            b.setOnClickListener(v -> callback.run());
+        }
+        gap(parent, 22); parent.addView(row);
+    }
+    private Button smallButton(String label) {
+        Button b = new Button(this); b.setText(label); b.setAllCaps(false);
+        b.setTextSize(12); b.setTextColor(Color.WHITE); b.setPadding(dp(8), 0, dp(8), 0);
+        b.setBackground(bg(accent, 12)); return b;
     }
     private LinearLayout card() {
-        LinearLayout l=new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL);
-        l.setPadding(dp(17),dp(17),dp(17),dp(17)); l.setBackground(bg(Color.WHITE,18)); return l;
+        LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding(dp(16), dp(16), dp(16), dp(16)); l.setBackground(bg(Color.WHITE, 17)); return l;
     }
-    private TextView text(String s,int size,int color,boolean bold) {
-        TextView t=new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color);
-        if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD); return t;
+    private TextView text(String value, int size, int color, boolean bold) {
+        TextView t = new TextView(this); t.setText(value); t.setTextSize(size); t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.DEFAULT, Typeface.BOLD); return t;
     }
-    private void gap(LinearLayout p,int h) { View v=new View(this); p.addView(v,new LinearLayout.LayoutParams(1,dp(h))); }
-    private GradientDrawable bg(int color,int radius) {
-        GradientDrawable d=new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(radius)); return d;
+    private void gap(LinearLayout p, int height) {
+        View v = new View(this); p.addView(v, new LinearLayout.LayoutParams(1, dp(height)));
     }
-    private int dp(int v) { return (int)(v*getResources().getDisplayMetrics().density+0.5f); }
+    private GradientDrawable bg(int color, int radius) {
+        GradientDrawable d = new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(radius)); return d;
+    }
+    private int dp(int value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
 }
