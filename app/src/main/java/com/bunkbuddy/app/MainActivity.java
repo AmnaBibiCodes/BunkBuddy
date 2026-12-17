@@ -15,6 +15,12 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.content.SharedPreferences;
+import android.content.Intent;
+import android.widget.ProgressBar;
+import android.text.Editable;
+import android.text.TextWatcher;
+
+import java.util.Collections;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -33,7 +39,9 @@ public class MainActivity extends Activity {
     private final ArrayList<Subject> subjects = new ArrayList<>();
     private final ArrayList<String> history = new ArrayList<>();
     private LinearLayout page, subjectList, historyList;
-    private TextView overall, emptySubjects, emptyHistory;
+    private TextView overall, statsSummary;
+    private EditText searchField;
+    private boolean sortLowestFirst = false;
 
     private static class Subject {
         String name;
@@ -105,13 +113,49 @@ public class MainActivity extends Activity {
         overall = text("0%", 34, Color.WHITE, true);
         hero.addView(overall);
         hero.addView(text("Average attendance across your subjects", 13, Color.rgb(232,224,236), false));
+        gap(hero, 8);
+        statsSummary = text("0 subjects  •  0 attended  •  0 missed", 12, Color.rgb(232,224,236), false);
+        hero.addView(statsSummary);
         gap(page, 20); page.addView(hero);
 
-        rowTitle(page, "My subjects", "Add subject", this::showAddSubject);
+        LinearLayout subjectHeader = new LinearLayout(this);
+        subjectHeader.setGravity(Gravity.CENTER_VERTICAL);
+        subjectHeader.addView(text("My subjects", 20, ink, true), new LinearLayout.LayoutParams(0, -2, 1));
+        Button add = smallButton("Add subject");
+        subjectHeader.addView(add); add.setOnClickListener(v -> showAddSubject());
+        gap(page, 20); page.addView(subjectHeader);
+
+        searchField = dialogField("Search subjects...", InputType.TYPE_CLASS_TEXT);
+        searchField.setPadding(dp(12), dp(8), dp(12), dp(8));
+        searchField.setBackground(bg(Color.WHITE, 12));
+        LinearLayout.LayoutParams searchLp = new LinearLayout.LayoutParams(-1, -2);
+        searchLp.topMargin = dp(10); page.addView(searchField, searchLp);
+        Button sortButton = smallButton("Sort: default order");
+        LinearLayout.LayoutParams sortLp = new LinearLayout.LayoutParams(-2, dp(40));
+        sortLp.topMargin = dp(7); page.addView(sortButton, sortLp);
+        sortButton.setOnClickListener(v -> {
+            sortLowestFirst = !sortLowestFirst;
+            sortButton.setText(sortLowestFirst ? "Sort: lowest attendance first" : "Sort: default order");
+            refreshContent();
+        });
+        searchField.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) { refreshContent(); }
+            @Override public void afterTextChanged(Editable value) { }
+        });
         subjectList = new LinearLayout(this); subjectList.setOrientation(1);
         gap(page, 10); page.addView(subjectList);
 
-        rowTitle(page, "Attendance history", "Undo last class", this::undoLastAttendance);
+        LinearLayout historyHeader = new LinearLayout(this);
+        historyHeader.setGravity(Gravity.CENTER_VERTICAL);
+        historyHeader.addView(text("Attendance history", 20, ink, true), new LinearLayout.LayoutParams(0, -2, 1));
+        Button undo = smallButton("Undo last"); historyHeader.addView(undo);
+        Button export = smallButton("Export CSV");
+        LinearLayout.LayoutParams exportLp = new LinearLayout.LayoutParams(-2, -2);
+        exportLp.leftMargin = dp(6); historyHeader.addView(export, exportLp);
+        undo.setOnClickListener(v -> undoLastAttendance());
+        export.setOnClickListener(v -> exportReport());
+        gap(page, 22); page.addView(historyHeader);
         historyList = new LinearLayout(this); historyList.setOrientation(1);
         gap(page, 8); page.addView(historyList);
 
@@ -126,12 +170,22 @@ public class MainActivity extends Activity {
         double total = 0; int count = 0;
         for (Subject s : subjects) if (s.held > 0) { total += s.percent(); count++; }
         overall.setText(count == 0 ? "—" : String.format(Locale.getDefault(), "%.1f%%", total / count));
+        int attendedTotal = 0, heldTotal = 0;
+        for (Subject subject : subjects) { attendedTotal += subject.attended; heldTotal += subject.held; }
+        statsSummary.setText(subjects.size() + " subjects  •  " + attendedTotal + " attended  •  " +
+            (heldTotal - attendedTotal) + " missed");
 
         subjectList.removeAllViews();
-        if (subjects.isEmpty()) {
-            subjectList.addView(emptyMessage("No subjects yet. Tap Add subject to create your first one."));
-        } else {
-            for (int i = 0; i < subjects.size(); i++) addSubjectCard(i);
+        if (subjects.isEmpty()) subjectList.addView(emptyMessage("No subjects yet. Tap Add subject to create your first one."));
+        else {
+            ArrayList<Integer> visible = new ArrayList<>();
+            String query = searchField == null ? "" : searchField.getText().toString().trim().toLowerCase(Locale.getDefault());
+            for (int i = 0; i < subjects.size(); i++)
+                if (subjects.get(i).name.toLowerCase(Locale.getDefault()).contains(query)) visible.add(i);
+            if (sortLowestFirst) Collections.sort(visible, (a, b) ->
+                Double.compare(subjects.get(a).percent(), subjects.get(b).percent()));
+            if (visible.isEmpty()) subjectList.addView(emptyMessage("No subjects match your search."));
+            else for (int index : visible) addSubjectCard(index);
         }
 
         historyList.removeAllViews();
@@ -154,6 +208,11 @@ public class MainActivity extends Activity {
         c.addView(text(s.name, 17, ink, true));
         gap(c, 5);
         c.addView(text(String.format(Locale.getDefault(), "%d attended / %d held  •  %.1f%%", s.attended, s.held, s.percent()), 13, muted, false));
+        ProgressBar progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(100);
+        progress.setProgress((int)Math.round(Math.min(100, Math.max(0, s.percent()))));
+        LinearLayout.LayoutParams progressLp = new LinearLayout.LayoutParams(-1, dp(8));
+        progressLp.topMargin = dp(9); c.addView(progress, progressLp);
         gap(c, 5);
         c.addView(text("Safe skips at " + formatThreshold(s.threshold) + "%: " + safeSkips(s, s.threshold), 12, accent, true));
         gap(c, 4);
@@ -312,6 +371,34 @@ public class MainActivity extends Activity {
                     showMessage(message);
                 } catch (Exception ex) { showMessage("Enter a valid requirement between 1 and 100."); }
             }).show();
+    }
+
+    private void exportReport() {
+        if (subjects.isEmpty() && history.isEmpty()) {
+            showMessage("There is no attendance data to export yet.");
+            return;
+        }
+        StringBuilder csv = new StringBuilder();
+        csv.append("Subject,Attended,Held,Missed,Attendance %,Required %,Safe Skips\\n");
+        for (Subject subject : subjects) {
+            csv.append(csvCell(subject.name)).append(",")
+                .append(subject.attended).append(",").append(subject.held).append(",")
+                .append(subject.held - subject.attended).append(",")
+                .append(String.format(Locale.US, "%.2f", subject.percent())).append(",")
+                .append(String.format(Locale.US, "%.2f", subject.threshold)).append(",")
+                .append(safeSkips(subject, subject.threshold)).append("\\n");
+        }
+        csv.append("\\nHistory\\nActivity\\n");
+        for (String item : history) csv.append(csvCell(item)).append("\\n");
+        Intent share = new Intent(Intent.ACTION_SEND);
+        share.setType("text/csv");
+        share.putExtra(Intent.EXTRA_SUBJECT, "BunkBuddy attendance report");
+        share.putExtra(Intent.EXTRA_TEXT, csv.toString());
+        startActivity(Intent.createChooser(share, "Share attendance report"));
+    }
+
+    private String csvCell(String value) {
+        return "\"" + value.replace("\"", "\"\"") + "\"";
     }
 
     private void undoLastAttendance() {

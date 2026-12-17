@@ -2,16 +2,19 @@
 
 BunkBuddy is a native Android attendance companion (Java).
 
-## Current build: 0.4.0
+## Current build: 0.5.0
 - Add subjects with attended and held class counts.
 - Record each class as attended or missed.
-- View per-subject attendance and an overall average.
+- View per-subject attendance, progress bars, and an overall average.
+- See combined totals for subjects, attended classes, and missed classes.
+- Search subjects by name and sort them from lowest attendance upward.
 - Set a separate required attendance percentage for each subject.
 - See safe-skip estimates based on each subject's own requirement.
 - View on-track, at-risk, or below-requirement status labels.
 - Undo the most recent attendance entry when it was recorded by mistake.
 - Edit subject names and class totals, or delete a subject.
 - Review recent attendance activity.
+- Export subject totals and attendance history as a CSV-formatted report through Android's share menu.
 - Calculate whether missing one additional class would keep a subject at or above a chosen attendance threshold.
 - Subject data and history are saved locally on the device using SharedPreferences.
 
@@ -23,6 +26,7 @@ Open this repository in Android Studio, allow Gradle sync, select an Android dev
 - No account registration, email verification, or cloud sync yet.
 - The skip calculator is deterministic arithmetic, not the AI risk model.
 - Undo is available only for the latest history action and the subject must still exist.
+- CSV export shares report text through Android's share menu; choose an app that can save or receive CSV/text.
 - The AI model in \`ai_model/\` is a separate training project and is not yet integrated into the Android app.
 
 ## Technology
