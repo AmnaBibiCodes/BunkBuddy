@@ -173,7 +173,7 @@ public class MainActivity extends Activity {
         hero.addView(overall);
         hero.addView(text("Average attendance across your subjects", 13, Color.rgb(226, 242, 231), false));
         gap(hero, 8);
-        statsSummary = text("0 subjects  •  0 attended  •  0 missed", 12, Color.rgb(232,224,236), false);
+        statsSummary = text("0 subjects  •  0 attended  •  0 missed", 12, Color.rgb(226, 242, 231), false);
         hero.addView(statsSummary);
         gap(page, 20); page.addView(hero);
 
