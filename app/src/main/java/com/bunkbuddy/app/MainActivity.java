@@ -33,6 +33,8 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.Locale;
+import java.security.MessageDigest;
+import java.nio.charset.StandardCharsets;
 
 public class MainActivity extends Activity {
     private final int ink = Color.rgb(18, 59, 42);
@@ -68,7 +70,10 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences("bunkbuddy_data", MODE_PRIVATE);
         loadData();
         showSplash();
-        new Handler(Looper.getMainLooper()).postDelayed(this::render, 1250);
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (prefs.getString("active_user", null) != null) render();
+            else showAuthScreen(false);
+        }, 1250);
     }
 
     private void showSplash() {
@@ -96,6 +101,157 @@ public class MainActivity extends Activity {
         taglineLp.topMargin = dp(5);
         splash.addView(tagline, taglineLp);
         setContentView(splash);
+    }
+
+
+    private void showAuthScreen(boolean signup) {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(paper);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.CENTER_HORIZONTAL);
+        root.setPadding(dp(26), dp(24), dp(26), dp(28));
+        scroll.addView(root);
+
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.bunkbuddy_owl);
+        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        root.addView(logo, new LinearLayout.LayoutParams(dp(112), dp(112)));
+        TextView heading = text(signup ? "Create your account" : "Welcome back!", 27, ink, true);
+        heading.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams headingLp = new LinearLayout.LayoutParams(-1, -2);
+        headingLp.topMargin = dp(10);
+        root.addView(heading, headingLp);
+        TextView subtitle = text(signup ? "Start keeping your attendance on track." : "Sign in to continue to BunkBuddy.", 14, muted, false);
+        subtitle.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams subtitleLp = new LinearLayout.LayoutParams(-1, -2);
+        subtitleLp.topMargin = dp(6);
+        root.addView(subtitle, subtitleLp);
+
+        LinearLayout form = card();
+        LinearLayout.LayoutParams formLp = new LinearLayout.LayoutParams(-1, -2);
+        formLp.topMargin = dp(24);
+        root.addView(form, formLp);
+        EditText email = authField("University email address", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        form.addView(email);
+        gap(form, 10);
+        EditText password = authField("Password", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        addPasswordRow(form, password);
+
+        if (signup) {
+            gap(form, 10);
+            EditText confirm = authField("Confirm password", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            addPasswordRow(form, confirm);
+            gap(form, 15);
+            Button create = smallButton("Create account");
+            form.addView(create, new LinearLayout.LayoutParams(-1, dp(48)));
+            create.setOnClickListener(v -> {
+                String address = email.getText().toString().trim().toLowerCase(Locale.ROOT);
+                String pass = password.getText().toString();
+                String repeated = confirm.getText().toString();
+                if (!android.util.Patterns.EMAIL_ADDRESS.matcher(address).matches()) {
+                    showMessage("Enter a valid email address."); return;
+                }
+                if (pass.length() < 8) {
+                    showMessage("Use a password with at least 8 characters."); return;
+                }
+                if (!pass.equals(repeated)) {
+                    showMessage("The passwords do not match."); return;
+                }
+                String key = "local_user_" + address;
+                if (prefs.contains(key)) {
+                    showMessage("An account with this email already exists. Please log in."); return;
+                }
+                prefs.edit().putString(key, passwordHash(pass)).putString("active_user", address).apply();
+                showMessage("Demo account created on this phone. Email verification will be connected with Firebase in the next step.");
+                render();
+            });
+        } else {
+            gap(form, 15);
+            Button login = smallButton("Log in");
+            form.addView(login, new LinearLayout.LayoutParams(-1, dp(48)));
+            login.setOnClickListener(v -> {
+                String address = email.getText().toString().trim().toLowerCase(Locale.ROOT);
+                String pass = password.getText().toString();
+                String savedHash = prefs.getString("local_user_" + address, null);
+                if (savedHash == null || !savedHash.equals(passwordHash(pass))) {
+                    showMessage("Email or password is incorrect. If you are new, create an account first."); return;
+                }
+                prefs.edit().putString("active_user", address).apply();
+                render();
+            });
+        }
+
+        gap(root, 16);
+        TextView or = text("OR", 12, muted, true);
+        or.setGravity(Gravity.CENTER);
+        root.addView(or, new LinearLayout.LayoutParams(-1, -2));
+        gap(root, 12);
+        Button google = new Button(this);
+        google.setText("G   Continue with Google");
+        google.setAllCaps(false);
+        google.setTextSize(15);
+        google.setTextColor(ink);
+        google.setBackground(bg(Color.WHITE, 14));
+        root.addView(google, new LinearLayout.LayoutParams(-1, dp(50)));
+        google.setOnClickListener(v -> showMessage("Google sign-in needs Firebase and Google OAuth configuration. We'll activate real Google sign-in in the Firebase setup step."));
+        gap(root, 18);
+        LinearLayout switchRow = new LinearLayout(this);
+        switchRow.setGravity(Gravity.CENTER);
+        TextView prompt = text(signup ? "Already have an account? " : "New to BunkBuddy? ", 14, muted, false);
+        TextView action = text(signup ? "Log in" : "Create account", 14, accent, true);
+        switchRow.addView(prompt);
+        switchRow.addView(action);
+        action.setOnClickListener(v -> showAuthScreen(!signup));
+        root.addView(switchRow);
+        setContentView(scroll);
+    }
+
+    private EditText authField(String hint, int type) {
+        EditText field = dialogField(hint, type);
+        field.setTextColor(ink);
+        field.setHintTextColor(muted);
+        field.setPadding(dp(14), dp(12), dp(14), dp(12));
+        field.setBackground(bg(paper, 12));
+        return field;
+    }
+
+    private void addPasswordRow(LinearLayout parent, EditText password) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(password, new LinearLayout.LayoutParams(0, dp(50), 1));
+        Button eye = new Button(this);
+        eye.setText("Show");
+        eye.setAllCaps(false);
+        eye.setTextSize(12);
+        eye.setTextColor(accent);
+        eye.setBackgroundColor(Color.TRANSPARENT);
+        row.addView(eye, new LinearLayout.LayoutParams(dp(62), dp(48)));
+        eye.setOnClickListener(v -> {
+            boolean showing = (password.getInputType() & InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD) == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD;
+            password.setInputType(showing
+                ? InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD
+                : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+            password.setSelection(password.getText().length());
+            eye.setText(showing ? "Show" : "Hide");
+        });
+        parent.addView(row);
+    }
+
+    private String passwordHash(String password) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] bytes = digest.digest(("BunkBuddy-local-demo:" + password).getBytes(StandardCharsets.UTF_8));
+            StringBuilder result = new StringBuilder();
+            for (byte value : bytes) result.append(String.format(Locale.US, "%02x", value));
+            return result.toString();
+        } catch (Exception ex) { return ""; }
+    }
+
+    private void logout() {
+        prefs.edit().remove("active_user").apply();
+        showAuthScreen(false);
     }
 
     private void loadData() {
@@ -151,7 +307,13 @@ public class MainActivity extends Activity {
         page.setPadding(dp(20), dp(25), dp(20), dp(30));
         scroll.addView(page);
 
-        page.addView(text("BunkBuddy", 30, ink, true));
+        LinearLayout topBar = new LinearLayout(this);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.addView(text("BunkBuddy", 30, ink, true), new LinearLayout.LayoutParams(0, -2, 1));
+        Button logout = smallButton("Log out");
+        topBar.addView(logout);
+        logout.setOnClickListener(v -> logout());
+        page.addView(topBar);
         gap(page, 4);
         page.addView(text("Your attendance, without the guesswork.", 14, muted, false));
         Button importTimetable = smallButton("Upload Excel timetable");
@@ -219,7 +381,7 @@ public class MainActivity extends Activity {
         gap(page, 8); page.addView(historyList);
 
         gap(page, 18);
-        TextView note = text("Your data is saved on this phone. Timetable import reads Excel files locally; account sync is planned for a later milestone.", 12, muted, false);
+        TextView note = text("Signed in as " + prefs.getString("active_user", "student") + ". This demo account and attendance data are stored on this phone only.", 12, muted, false);
         page.addView(note);
         setContentView(scroll);
         refreshContent();
