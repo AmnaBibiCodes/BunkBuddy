@@ -204,16 +204,31 @@ public class MainActivity extends Activity {
                     showMessage("I couldn't detect degree/semester/section labels in this worksheet. Please choose a timetable sheet that includes labels such as BSCS V-A.");
                     return;
                 }
-                chooseSection(selected, sections);
+                chooseSemester(selected, sections);
             }).setNegativeButton("Cancel", null).show();
     }
 
-    private void chooseSection(XlsxTimetableReader.Sheet sheet, ArrayList<String> sections) {
-        String[] options = sections.toArray(new String[0]);
-        new AlertDialog.Builder(this).setTitle("Choose your semester and section")
-            .setItems(options, (dialog, which) -> previewImport(sheet, sections.get(which)))
-            .setNegativeButton("Back", (dialog, which) -> chooseSheet(sheetNames()))
-            .show();
+    private void chooseSemester(XlsxTimetableReader.Sheet sheet, ArrayList<String> sections) {
+        ArrayList<String> semesters = new ArrayList<>();
+        for (String section : sections) {
+            int dash = section.lastIndexOf('-');
+            String semester = dash > 0 ? section.substring(0, dash).trim() : section;
+            if (!semesters.contains(semester)) semesters.add(semester);
+        }
+        String[] options = semesters.toArray(new String[0]);
+        new AlertDialog.Builder(this).setTitle("Choose degree and semester")
+            .setItems(options, (dialog, which) -> chooseSection(sheet, sections, semesters.get(which)))
+            .setNegativeButton("Back", (dialog, which) -> chooseSheet(sheetNames())).show();
+    }
+
+    private void chooseSection(XlsxTimetableReader.Sheet sheet, ArrayList<String> sections, String semester) {
+        ArrayList<String> matching = new ArrayList<>();
+        for (String section : sections)
+            if (section.equals(semester) || section.startsWith(semester + "-")) matching.add(section);
+        String[] options = matching.toArray(new String[0]);
+        new AlertDialog.Builder(this).setTitle("Choose section")
+            .setItems(options, (dialog, which) -> previewImport(sheet, matching.get(which)))
+            .setNegativeButton("Back", (dialog, which) -> chooseSemester(sheet, sections)).show();
     }
 
     private ArrayList<String> sheetNames() {
