@@ -24,6 +24,9 @@ import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
 
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
+
 import java.util.Collections;
 
 import org.json.JSONArray;
@@ -42,6 +45,7 @@ public class MainActivity extends Activity {
     private final int accent = Color.rgb(22, 131, 74);
     private final int muted = Color.rgb(91, 112, 99);
     private SharedPreferences prefs;
+    private FirebaseAuth firebaseAuth;
     private final ArrayList<Subject> subjects = new ArrayList<>();
     private final ArrayList<String> history = new ArrayList<>();
     private final ArrayList<XlsxTimetableReader.TimetableSlot> timetableSlots = new ArrayList<>();
@@ -68,11 +72,19 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(Color.rgb(12, 72, 43));
         getWindow().setNavigationBarColor(Color.rgb(12, 72, 43));
         prefs = getSharedPreferences("bunkbuddy_data", MODE_PRIVATE);
+        firebaseAuth = FirebaseAuth.getInstance();
         loadData();
         showSplash();
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
-            if (prefs.getString("active_user", null) != null) render();
-            else showAuthScreen(false);
+            FirebaseUser user = firebaseAuth.getCurrentUser();
+            if (user != null && user.isEmailVerified()) {
+                prefs.edit().putString("active_user", user.getEmail()).apply();
+                render();
+            } else {
+                if (user != null) firebaseAuth.signOut();
+                prefs.edit().remove("active_user").apply();
+                showAuthScreen(false);
+            }
         }, 1250);
     }
 
@@ -123,7 +135,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams headingLp = new LinearLayout.LayoutParams(-1, -2);
         headingLp.topMargin = dp(10);
         root.addView(heading, headingLp);
-        TextView subtitle = text(signup ? "Start keeping your attendance on track." : "Sign in to continue to BunkBuddy.", 14, muted, false);
+        TextView subtitle = text(signup ? "Create your BunkBuddy account securely." : "Sign in to continue to BunkBuddy.", 14, muted, false);
         subtitle.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams subtitleLp = new LinearLayout.LayoutParams(-1, -2);
         subtitleLp.topMargin = dp(6);
@@ -159,13 +171,30 @@ public class MainActivity extends Activity {
                 if (!pass.equals(repeated)) {
                     showMessage("The passwords do not match."); return;
                 }
-                String key = "local_user_" + address;
-                if (prefs.contains(key)) {
-                    showMessage("An account with this email already exists. Please log in."); return;
-                }
-                prefs.edit().putString(key, passwordHash(pass)).putString("active_user", address).apply();
-                showMessage("Demo account created on this phone. Email verification will be connected with Firebase in the next step.");
-                render();
+                create.setEnabled(false);
+                firebaseAuth.createUserWithEmailAndPassword(address, pass)
+                    .addOnCompleteListener(this, task -> {
+                        create.setEnabled(true);
+                        if (!task.isSuccessful()) {
+                            showMessage("Couldn't create account: " +
+                                (task.getException() == null ? "Please try again." : task.getException().getLocalizedMessage()));
+                            return;
+                        }
+                        FirebaseUser user = firebaseAuth.getCurrentUser();
+                        if (user == null) {
+                            showMessage("Account created, but we couldn't open the new account. Please log in.");
+                            return;
+                        }
+                        user.sendEmailVerification().addOnCompleteListener(this, verification -> {
+                            firebaseAuth.signOut();
+                            prefs.edit().remove("active_user").apply();
+                            showAuthScreen(false);
+                            showMessage(verification.isSuccessful()
+                                ? "Account created! We sent a verification link to " + address +
+                                    ". Open that email, verify your address, then log in."
+                                : "Your account was created, but the verification email could not be sent. Log in to try again or check your internet connection.");
+                        });
+                    });
             });
         } else {
             gap(form, 15);
@@ -174,12 +203,65 @@ public class MainActivity extends Activity {
             login.setOnClickListener(v -> {
                 String address = email.getText().toString().trim().toLowerCase(Locale.ROOT);
                 String pass = password.getText().toString();
-                String savedHash = prefs.getString("local_user_" + address, null);
-                if (savedHash == null || !savedHash.equals(passwordHash(pass))) {
-                    showMessage("Email or password is incorrect. If you are new, create an account first."); return;
+                if (!android.util.Patterns.EMAIL_ADDRESS.matcher(address).matches() || pass.isEmpty()) {
+                    showMessage("Enter your email address and password."); return;
                 }
-                prefs.edit().putString("active_user", address).apply();
-                render();
+                login.setEnabled(false);
+                firebaseAuth.signInWithEmailAndPassword(address, pass)
+                    .addOnCompleteListener(this, task -> {
+                        login.setEnabled(true);
+                        if (!task.isSuccessful()) {
+                            showMessage("Couldn't log in: " +
+                                (task.getException() == null ? "Check your email and password." : task.getException().getLocalizedMessage()));
+                            return;
+                        }
+                        FirebaseUser user = firebaseAuth.getCurrentUser();
+                        if (user == null) {
+                            firebaseAuth.signOut();
+                            showMessage("Couldn't load your account. Please try again.");
+                            return;
+                        }
+                        if (!user.isEmailVerified()) {
+                            new AlertDialog.Builder(this)
+                                .setTitle("Verify your email")
+                                .setMessage("Please verify " + address + " before logging in.")
+                                .setPositiveButton("Resend verification email", (dialog, which) ->
+                                    user.sendEmailVerification().addOnCompleteListener(this, sent -> {
+                                        firebaseAuth.signOut();
+                                        showAuthScreen(false);
+                                        showMessage(sent.isSuccessful()
+                                            ? "A new verification link has been sent to " + address + "."
+                                            : "We couldn't send the email. Please try again later.");
+                                    }))
+                                .setNegativeButton("OK", (dialog, which) -> {
+                                    firebaseAuth.signOut();
+                                    showAuthScreen(false);
+                                })
+                                .setOnCancelListener(dialog -> {
+                                    firebaseAuth.signOut();
+                                    showAuthScreen(false);
+                                })
+                                .show();
+                            return;
+                        }
+                        prefs.edit().putString("active_user", user.getEmail()).apply();
+                        render();
+                    });
+            });
+            gap(form, 8);
+            TextView reset = text("Forgot password?", 13, accent, true);
+            reset.setGravity(Gravity.CENTER);
+            form.addView(reset, new LinearLayout.LayoutParams(-1, dp(38)));
+            reset.setOnClickListener(v -> {
+                String address = email.getText().toString().trim().toLowerCase(Locale.ROOT);
+                if (!android.util.Patterns.EMAIL_ADDRESS.matcher(address).matches()) {
+                    showMessage("Enter your email address above first."); return;
+                }
+                firebaseAuth.sendPasswordResetEmail(address).addOnCompleteListener(this, task ->
+                    showMessage(task.isSuccessful()
+                        ? "Password reset email sent to " + address + "."
+                        : "Couldn't send reset email. " +
+                            (task.getException() == null ? "Please try again." : task.getException().getLocalizedMessage())));
             });
         }
 
@@ -195,7 +277,7 @@ public class MainActivity extends Activity {
         google.setTextColor(ink);
         google.setBackground(bg(Color.WHITE, 14));
         root.addView(google, new LinearLayout.LayoutParams(-1, dp(50)));
-        google.setOnClickListener(v -> showMessage("Google sign-in needs Firebase and Google OAuth configuration. We'll activate real Google sign-in in the Firebase setup step."));
+        google.setOnClickListener(v -> showMessage("Google sign-in will be connected in a separate step."));
         gap(root, 18);
         LinearLayout switchRow = new LinearLayout(this);
         switchRow.setGravity(Gravity.CENTER);
@@ -250,6 +332,7 @@ public class MainActivity extends Activity {
     }
 
     private void logout() {
+        firebaseAuth.signOut();
         prefs.edit().remove("active_user").apply();
         showAuthScreen(false);
     }
