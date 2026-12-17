@@ -39,6 +39,7 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private final ArrayList<Subject> subjects = new ArrayList<>();
     private final ArrayList<String> history = new ArrayList<>();
+    private final ArrayList<XlsxTimetableReader.TimetableSlot> timetableSlots = new ArrayList<>();
     private LinearLayout page, subjectList, historyList;
     private TextView overall, statsSummary;
     private EditText searchField;
@@ -78,6 +79,12 @@ public class MainActivity extends Activity {
             }
             JSONArray logs = new JSONArray(prefs.getString("history", "[]"));
             for (int i = 0; i < logs.length(); i++) history.add(logs.getString(i));
+            JSONArray savedSlots = new JSONArray(prefs.getString("timetable_slots", "[]"));
+            for (int i = 0; i < savedSlots.length(); i++) {
+                JSONObject slot = savedSlots.getJSONObject(i);
+                timetableSlots.add(new XlsxTimetableReader.TimetableSlot(
+                    slot.getString("day"), slot.getString("time"), slot.getString("subject")));
+            }
         } catch (Exception ignored) { }
     }
 
@@ -92,7 +99,15 @@ public class MainActivity extends Activity {
             }
             JSONArray logs = new JSONArray();
             for (String item : history) logs.put(item);
-            prefs.edit().putString("subjects", saved.toString()).putString("history", logs.toString()).apply();
+            JSONArray slots = new JSONArray();
+            for (XlsxTimetableReader.TimetableSlot slot : timetableSlots) {
+                JSONObject item = new JSONObject();
+                item.put("day", slot.day); item.put("time", slot.time); item.put("subject", slot.subject);
+                slots.put(item);
+            }
+            prefs.edit().putString("subjects", saved.toString())
+                .putString("history", logs.toString())
+                .putString("timetable_slots", slots.toString()).apply();
         } catch (Exception ignored) { }
     }
 
@@ -113,6 +128,11 @@ public class MainActivity extends Activity {
         importLp.topMargin = dp(15);
         page.addView(importTimetable, importLp);
         importTimetable.setOnClickListener(v -> chooseTimetable());
+        Button viewTimetable = smallButton("View weekly timetable");
+        LinearLayout.LayoutParams viewTimetableLp = new LinearLayout.LayoutParams(-1, dp(44));
+        viewTimetableLp.topMargin = dp(8);
+        page.addView(viewTimetable, viewTimetableLp);
+        viewTimetable.setOnClickListener(v -> showWeeklyTimetable());
 
         LinearLayout hero = card();
         hero.setBackground(bg(ink, 20));
@@ -243,14 +263,15 @@ public class MainActivity extends Activity {
 
     private void previewImport(XlsxTimetableReader.Sheet sheet, String section) {
         ArrayList<String> extracted = XlsxTimetableReader.subjectsFor(sheet, section);
+        ArrayList<XlsxTimetableReader.TimetableSlot> extractedSlots = XlsxTimetableReader.timetableFor(sheet, section);
         String preview = XlsxTimetableReader.previewFor(sheet, section);
-        if (extracted.isEmpty()) {
+        if (extracted.isEmpty() || extractedSlots.isEmpty()) {
             showMessage("No subjects could be extracted for " + section + ". Try another section.");
             return;
         }
         new AlertDialog.Builder(this).setTitle("Preview • " + section)
-            .setMessage("Worksheet: " + sheet.name + "\\nDetected subjects: " + extracted.size() + "\\n\\n" + preview +
-                "\\nThis preview is extracted from the selected Excel file. Check it before importing.")
+            .setMessage("Worksheet: " + sheet.name + "\nDetected subjects: " + extracted.size() + "\nClass periods: " + extractedSlots.size() + "\n\n" + preview +
+                "\nThis preview is extracted from the selected Excel file. Check it before importing.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Import subjects", (dialog, which) -> {
                 int added = 0;
@@ -262,12 +283,53 @@ public class MainActivity extends Activity {
                         added++;
                     }
                 }
-                addHistory("Imported " + added + " subjects from " + sheet.name + " • " + section);
+                timetableSlots.clear();
+                timetableSlots.addAll(extractedSlots);
+                addHistory("Imported " + added + " subjects and " + extractedSlots.size() + " class periods from " + sheet.name + " • " + section);
                 prefs.edit().putString("timetable_section", section).putString("timetable_sheet", sheet.name).apply();
                 saveData();
                 refreshContent();
                 showMessage("Import complete. Added " + added + " new subjects. Existing subjects and attendance totals were kept unchanged. Review the subject list before recording attendance.");
             }).show();
+    }
+
+    private void showWeeklyTimetable() {
+        if (timetableSlots.isEmpty()) {
+            showMessage("No weekly timetable saved yet. Upload your Excel timetable and import your section first.");
+            return;
+        }
+        String section = prefs.getString("timetable_section", "Selected section");
+        String sheet = prefs.getString("timetable_sheet", "");
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(16), dp(10), dp(16), dp(10));
+        content.addView(text(section, 18, ink, true));
+        if (!sheet.isEmpty()) content.addView(text(sheet, 12, muted, false));
+        String[] days = {"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"};
+        for (String day : days) {
+            ArrayList<XlsxTimetableReader.TimetableSlot> daily = new ArrayList<>();
+            for (XlsxTimetableReader.TimetableSlot slot : timetableSlots)
+                if (slot.day.toLowerCase(Locale.ROOT).startsWith(day.substring(0, 3).toLowerCase(Locale.ROOT)))
+                    daily.add(slot);
+            if (daily.isEmpty()) continue;
+            gap(content, 12);
+            content.addView(text(day, 16, accent, true));
+            for (XlsxTimetableReader.TimetableSlot slot : daily) {
+                LinearLayout item = card();
+                item.setPadding(dp(12), dp(10), dp(12), dp(10));
+                item.addView(text(slot.time, 12, muted, true));
+                gap(item, 3);
+                item.addView(text(slot.subject, 15, ink, true));
+                LinearLayout.LayoutParams itemLp = new LinearLayout.LayoutParams(-1, -2);
+                itemLp.topMargin = dp(6);
+                content.addView(item, itemLp);
+            }
+        }
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(content);
+        new AlertDialog.Builder(this).setTitle("My weekly timetable")
+            .setView(scroll).setPositiveButton("Close", null)
+            .setNeutralButton("Replace timetable", (dialog, which) -> chooseTimetable()).show();
     }
 
     private void refreshContent() {

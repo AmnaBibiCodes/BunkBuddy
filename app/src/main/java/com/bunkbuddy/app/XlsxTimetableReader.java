@@ -30,6 +30,15 @@ final class XlsxTimetableReader {
         final LinkedHashSet<String> sections = new LinkedHashSet<>();
     }
 
+    static final class TimetableSlot {
+        final String day;
+        final String time;
+        final String subject;
+        TimetableSlot(String day, String time, String subject) {
+            this.day = day; this.time = time; this.subject = subject;
+        }
+    }
+
     private static final String[] PERIOD_COLUMNS = {"E", "F", "G", "H", "J", "K"};
     private static final String[] PERIOD_TIMES = {
         "09:15–10:05", "10:05–10:55", "10:55–11:45",
@@ -171,6 +180,23 @@ final class XlsxTimetableReader {
             }
         }
         return new ArrayList<>(subjects);
+    }
+
+    static ArrayList<TimetableSlot> timetableFor(Sheet sheet, String selectedSection) {
+        ArrayList<TimetableSlot> slots = new ArrayList<>();
+        String activeDay = "";
+        for (LinkedHashMap<String, String> row : sheet.rows) {
+            String day = row.get("C");
+            if (day != null && isDay(day)) activeDay = day.trim();
+            String sectionCell = row.get("D");
+            if (sectionCell == null || !sameSection(sectionCell, selectedSection)) continue;
+            for (int i = 0; i < PERIOD_COLUMNS.length; i++) {
+                String subject = cleanSubject(row.get(PERIOD_COLUMNS[i]));
+                if (subject != null && !activeDay.isEmpty())
+                    slots.add(new TimetableSlot(activeDay, PERIOD_TIMES[i], subject));
+            }
+        }
+        return slots;
     }
 
     static String previewFor(Sheet sheet, String selectedSection) {
