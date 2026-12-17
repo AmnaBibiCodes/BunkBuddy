@@ -379,17 +379,17 @@ public class MainActivity extends Activity {
             return;
         }
         StringBuilder csv = new StringBuilder();
-        csv.append("Subject,Attended,Held,Missed,Attendance %,Required %,Safe Skips\\n");
+        csv.append("Subject,Attended,Held,Missed,Attendance %,Required %,Safe Skips\n");
         for (Subject subject : subjects) {
             csv.append(csvCell(subject.name)).append(",")
                 .append(subject.attended).append(",").append(subject.held).append(",")
                 .append(subject.held - subject.attended).append(",")
                 .append(String.format(Locale.US, "%.2f", subject.percent())).append(",")
                 .append(String.format(Locale.US, "%.2f", subject.threshold)).append(",")
-                .append(safeSkips(subject, subject.threshold)).append("\\n");
+                .append(safeSkips(subject, subject.threshold)).append("\n");
         }
-        csv.append("\\nHistory\\nActivity\\n");
-        for (String item : history) csv.append(csvCell(item)).append("\\n");
+        csv.append("\nHistory\nActivity\n");
+        for (String item : history) csv.append(csvCell(item)).append("\n");
         Intent share = new Intent(Intent.ACTION_SEND);
         share.setType("text/csv");
         share.putExtra(Intent.EXTRA_SUBJECT, "BunkBuddy attendance report");
