@@ -72,6 +72,12 @@ public class MainActivity extends Activity {
     private TextView overall, statsSummary;
     private EditText searchField;
     private boolean sortLowestFirst = false;
+    private final ArrayList<Integer> selectedHistoryIndices = new ArrayList<>();
+    private boolean historySelectionMode = false;
+    private LinearLayout historyActions;
+    private TextView historySelectionLabel;
+    private Button selectAllHistoryButton;
+    private Button deleteSelectedHistoryButton;
     private static final int PICK_TIMETABLE = 4107;
     private XlsxTimetableReader.Workbook importedWorkbook;
     private Interpreter riskInterpreter;
@@ -564,12 +570,27 @@ public class MainActivity extends Activity {
         historyHeader.setGravity(Gravity.CENTER_VERTICAL);
         historyHeader.addView(text("Attendance history", 20, ink, true), new LinearLayout.LayoutParams(0, -2, 1));
         Button undo = smallButton("Undo last"); historyHeader.addView(undo);
-        Button export = smallButton("Export CSV");
+        Button export = smallButton("Export Excel");
         LinearLayout.LayoutParams exportLp = new LinearLayout.LayoutParams(-2, -2);
         exportLp.leftMargin = dp(6); historyHeader.addView(export, exportLp);
         undo.setOnClickListener(v -> undoLastAttendance());
         export.setOnClickListener(v -> exportReport());
         gap(page, 22); page.addView(historyHeader);
+
+        historyActions = new LinearLayout(this);
+        historyActions.setGravity(Gravity.CENTER_VERTICAL);
+        historySelectionLabel = text("Hold an entry to select it", 12, muted, false);
+        historyActions.addView(historySelectionLabel, new LinearLayout.LayoutParams(0, -2, 1));
+        selectAllHistoryButton = smallButton("Select all");
+        historyActions.addView(selectAllHistoryButton);
+        deleteSelectedHistoryButton = smallButton("Delete selected");
+        LinearLayout.LayoutParams deleteHistoryLp = new LinearLayout.LayoutParams(-2, dp(40));
+        deleteHistoryLp.leftMargin = dp(7);
+        historyActions.addView(deleteSelectedHistoryButton, deleteHistoryLp);
+        selectAllHistoryButton.setOnClickListener(v -> toggleSelectAllHistory());
+        deleteSelectedHistoryButton.setOnClickListener(v -> confirmDeleteSelectedHistory());
+        gap(page, 8); page.addView(historyActions);
+
         historyList = new LinearLayout(this); historyList.setOrientation(1);
         gap(page, 8); page.addView(historyList);
 
@@ -741,15 +762,106 @@ public class MainActivity extends Activity {
         }
 
         historyList.removeAllViews();
-        if (history.isEmpty()) historyList.addView(emptyMessage("Your class activity will appear here."));
-        else {
-            int shown = Math.min(12, history.size());
-            for (int i = history.size() - 1; i >= history.size() - shown; i--) {
-                TextView item = text(history.get(i), 12, ink, false);
-                item.setPadding(dp(12), dp(11), dp(12), dp(11));
-                item.setBackground(bg(Color.WHITE, 10));
+        if (history.isEmpty()) {
+            historyList.addView(emptyMessage("Your class activity will appear here."));
+            historyActions.setVisibility(View.GONE);
+            historySelectionMode = false;
+            selectedHistoryIndices.clear();
+        } else {
+            historyActions.setVisibility(View.VISIBLE);
+            historySelectionLabel.setText(historySelectionMode
+                ? selectedHistoryIndices.size() + " selected"
+                : "Hold an entry to select it");
+            selectAllHistoryButton.setText(
+                selectedHistoryIndices.size() == history.size() ? "Deselect all" : "Select all");
+            deleteSelectedHistoryButton.setEnabled(!selectedHistoryIndices.isEmpty());
+            deleteSelectedHistoryButton.setAlpha(selectedHistoryIndices.isEmpty() ? 0.5f : 1.0f);
+            for (int i = history.size() - 1; i >= 0; i--) {
+                final int historyIndex = i;
+                boolean selected = selectedHistoryIndices.contains(i);
+                TextView item = text((selected ? "✓  " : "") + history.get(i), 12,
+                    selected ? ink : muted, selected);
+                item.setPadding(dp(12), dp(13), dp(12), dp(13));
+                item.setBackground(bg(selected ? Color.rgb(232, 239, 235) : Color.WHITE, 10));
+                item.setOnLongClickListener(v -> {
+                    if (!historySelectionMode) historySelectionMode = true;
+                    toggleHistorySelection(historyIndex);
+                    return true;
+                });
+                item.setOnClickListener(v -> {
+                    if (historySelectionMode) toggleHistorySelection(historyIndex);
+                    else {
+                        historySelectionMode = true;
+                        toggleHistorySelection(historyIndex);
+                    }
+                });
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-                lp.bottomMargin = dp(6); historyList.addView(item, lp);
+                lp.bottomMargin = dp(6);
+                historyList.addView(item, lp);
+            }
+        }
+    }
+
+    private void toggleHistorySelection(int index) {
+        if (selectedHistoryIndices.contains(index)) selectedHistoryIndices.remove(Integer.valueOf(index));
+        else selectedHistoryIndices.add(index);
+        if (selectedHistoryIndices.isEmpty()) historySelectionMode = false;
+        refreshContent();
+    }
+
+    private void toggleSelectAllHistory() {
+        if (selectedHistoryIndices.size() == history.size()) {
+            selectedHistoryIndices.clear();
+            historySelectionMode = false;
+        } else {
+            selectedHistoryIndices.clear();
+            for (int i = 0; i < history.size(); i++) selectedHistoryIndices.add(i);
+            historySelectionMode = true;
+        }
+        refreshContent();
+    }
+
+    private void confirmDeleteSelectedHistory() {
+        if (selectedHistoryIndices.isEmpty()) return;
+        int count = selectedHistoryIndices.size();
+        new AlertDialog.Builder(this)
+            .setTitle("Delete " + count + " history entr" + (count == 1 ? "y" : "ies") + "?")
+            .setMessage("Selected attendance entries will also be removed from the subject totals. Other history items will only be deleted from the activity list.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Delete", (dialog, which) -> deleteSelectedHistory())
+            .show();
+    }
+
+    private void deleteSelectedHistory() {
+        ArrayList<Integer> indices = new ArrayList<>(selectedHistoryIndices);
+        Collections.sort(indices, Collections.reverseOrder());
+        String undoEntry = prefs.getString("undo_entry", null);
+        for (int index : indices) {
+            if (index < 0 || index >= history.size()) continue;
+            String entry = history.get(index);
+            reverseAttendanceForDeletedEntry(entry);
+            if (entry.equals(undoEntry)) prefs.edit().remove("undo_entry").apply();
+            history.remove(index);
+        }
+        selectedHistoryIndices.clear();
+        historySelectionMode = false;
+        saveData();
+        refreshContent();
+    }
+
+    private void reverseAttendanceForDeletedEntry(String entry) {
+        boolean attended = entry.startsWith("Attended • ");
+        boolean missed = entry.startsWith("Missed • ");
+        if (!attended && !missed) return;
+        int marker = entry.lastIndexOf(" • ");
+        if (marker <= 0) return;
+        String prefix = attended ? "Attended • " : "Missed • ";
+        String subjectName = entry.substring(prefix.length(), marker);
+        for (Subject subject : subjects) {
+            if (subject.name.equals(subjectName)) {
+                if (subject.held > 0) subject.held--;
+                if (attended && subject.attended > 0) subject.attended--;
+                break;
             }
         }
     }
