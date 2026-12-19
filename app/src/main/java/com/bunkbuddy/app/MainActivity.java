@@ -59,10 +59,10 @@ import java.nio.ByteOrder;
 import org.tensorflow.lite.Interpreter;
 
 public class MainActivity extends Activity {
-    private final int ink = Color.rgb(18, 59, 42);
-    private final int paper = Color.rgb(243, 250, 245);
-    private final int accent = Color.rgb(22, 131, 74);
-    private final int muted = Color.rgb(91, 112, 99);
+    private final int ink = Color.rgb(36, 52, 71);
+    private final int paper = Color.rgb(246, 245, 241);
+    private final int accent = Color.rgb(58, 128, 107);
+    private final int muted = Color.rgb(111, 119, 125);
     private SharedPreferences prefs;
     private FirebaseAuth firebaseAuth;
     private final ArrayList<Subject> subjects = new ArrayList<>();
@@ -97,8 +97,8 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().setStatusBarColor(Color.rgb(12, 72, 43));
-        getWindow().setNavigationBarColor(Color.rgb(12, 72, 43));
+        getWindow().setStatusBarColor(Color.rgb(36, 52, 71));
+        getWindow().setNavigationBarColor(Color.rgb(36, 52, 71));
         prefs = getSharedPreferences("bunkbuddy_data", MODE_PRIVATE);
         firebaseAuth = FirebaseAuth.getInstance();
         loadData();
@@ -121,7 +121,7 @@ public class MainActivity extends Activity {
         splash.setOrientation(LinearLayout.VERTICAL);
         splash.setGravity(Gravity.CENTER);
         splash.setPadding(dp(28), dp(28), dp(28), dp(28));
-        splash.setBackgroundColor(Color.rgb(232, 247, 236));
+        splash.setBackgroundColor(Color.rgb(246, 245, 241));
 
         ImageView owl = new ImageView(this);
         owl.setImageResource(R.drawable.bunkbuddy_owl);
@@ -522,13 +522,13 @@ public class MainActivity extends Activity {
 
         LinearLayout hero = card();
         hero.setBackground(bg(ink, 20));
-        hero.addView(text("YOUR ATTENDANCE OVERVIEW", 11, Color.rgb(185, 235, 198), true));
+        hero.addView(text("YOUR ATTENDANCE OVERVIEW", 11, Color.rgb(226, 190, 145), true));
         gap(hero, 9);
         overall = text("0%", 34, Color.WHITE, true);
         hero.addView(overall);
-        hero.addView(text("Average attendance across your subjects", 13, Color.rgb(226, 242, 231), false));
+        hero.addView(text("Average attendance across your subjects", 13, Color.rgb(230, 234, 237), false));
         gap(hero, 8);
-        statsSummary = text("0 subjects  •  0 attended  •  0 missed", 12, Color.rgb(226, 242, 231), false);
+        statsSummary = text("0 subjects  •  0 attended  •  0 missed", 12, Color.rgb(230, 234, 237), false);
         hero.addView(statsSummary);
         gap(page, 20); page.addView(hero);
 
