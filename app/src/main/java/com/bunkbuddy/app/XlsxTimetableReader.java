@@ -235,7 +235,7 @@ final class XlsxTimetableReader {
     private static String classType(String raw) {
         if (raw == null) return null;
         String value = raw.replace('\n', ' ').replace('\r', ' ');
-        if (java.util.regex.Pattern.compile("(?i)\\b(CL|CS\\s*Lab|Lab)\\s*#?\\s*\\d*\\b").matcher(value).find())
+        if (java.util.regex.Pattern.compile("(?i)\\b(CL|CS\\s*Lab|Lab)\\s*#?\\s*\\d+\\b").matcher(value).find())
             return "Lab";
         if (java.util.regex.Pattern.compile("(?i)\\bR\\s*#\\s*\\d+\\b").matcher(value).find()
             || java.util.regex.Pattern.compile("(?i)\\bR\\s+\\d+\\b").matcher(value).find())
