@@ -90,7 +90,7 @@ public class MainActivity extends Activity {
         String name;
         int attended;
         int held;
-        double threshold = 75.0;
+        double threshold = 85.0;
         Subject(String name, int attended, int held) {
             this.name = name; this.attended = attended; this.held = held;
         }
@@ -461,7 +461,8 @@ public class MainActivity extends Activity {
             for (int i = 0; i < saved.length(); i++) {
                 JSONObject o = saved.getJSONObject(i);
                 Subject subject = new Subject(o.getString("name"), o.getInt("attended"), o.getInt("held"));
-                subject.threshold = o.optDouble("threshold", 75.0);
+                subject.threshold = o.optDouble("threshold", 85.0);
+                if (Math.abs(subject.threshold - 75.0) < 0.0001) subject.threshold = 85.0;
                 subjects.add(subject);
             }
             JSONArray logs = new JSONArray(prefs.getString("history", "[]"));
@@ -909,16 +910,20 @@ public class MainActivity extends Activity {
         LinearLayout manage = new LinearLayout(this);
         manage.setOrientation(LinearLayout.HORIZONTAL);
         Button edit = smallButton("Edit subject");
+        Button reset = smallButton("Reset");
         Button delete = smallButton("Delete");
         LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(0, dp(42), 1);
         mp.topMargin = dp(7); manage.addView(edit, mp);
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(0, dp(42), 1);
+        rp.leftMargin = dp(6); rp.topMargin = dp(7); manage.addView(reset, rp);
         LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(0, dp(42), 1);
-        dp.leftMargin = dp(8); dp.topMargin = dp(7); manage.addView(delete, dp);
+        dp.leftMargin = dp(6); dp.topMargin = dp(7); manage.addView(delete, dp);
         c.addView(manage);
         mark.setOnClickListener(v -> showMarkDialog(index));
         skip.setOnClickListener(v -> showSkipDialog(index));
         aiRisk.setOnClickListener(v -> showAiRiskDialog(index));
         edit.setOnClickListener(v -> showEditSubject(index));
+        reset.setOnClickListener(v -> confirmResetSubject(index));
         delete.setOnClickListener(v -> confirmDeleteSubject(index));
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
         cp.bottomMargin = dp(10); subjectList.addView(c, cp);
@@ -934,7 +939,7 @@ public class MainActivity extends Activity {
         EditText threshold = dialogField("", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         attended.setText("0");
         held.setText("0");
-        threshold.setText("75");
+        threshold.setText("85");
         form.addView(name);
         gap(form, 10);
         form.addView(text("Classes attended so far", 13, ink, true));
@@ -1008,6 +1013,32 @@ public class MainActivity extends Activity {
                 } catch (Exception ex) {
                     showMessage("Enter a subject name, valid class counts, and a requirement between 1 and 100%.");
                 }
+            }));
+    }
+
+    private void confirmResetSubject(int index) {
+        Subject subject = subjects.get(index);
+        String subjectName = subject.name;
+        showThemedDialog(new AlertDialog.Builder(this)
+            .setTitle("Reset attendance for " + subjectName + "?")
+            .setMessage("This will set attended and held classes to 0, show attendance as 100%, and remove this subject's attendance records from history. Your required attendance setting will stay the same. This cannot be undone.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Reset attendance", (d, w) -> {
+                subject.attended = 0;
+                subject.held = 0;
+                String attendedPrefix = "Attended • " + subjectName + " • ";
+                String missedPrefix = "Missed • " + subjectName + " • ";
+                String undoEntry = prefs.getString("undo_entry", null);
+                for (int i = history.size() - 1; i >= 0; i--) {
+                    String entry = history.get(i);
+                    if (entry.startsWith(attendedPrefix) || entry.startsWith(missedPrefix)) {
+                        if (entry.equals(undoEntry)) prefs.edit().remove("undo_entry").apply();
+                        history.remove(i);
+                    }
+                }
+                addHistory("Reset attendance for " + subjectName);
+                saveData();
+                refreshContent();
             }));
     }
 
