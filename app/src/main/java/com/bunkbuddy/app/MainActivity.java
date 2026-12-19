@@ -260,7 +260,7 @@ public class MainActivity extends Activity {
                             return;
                         }
                         if (!user.isEmailVerified()) {
-                            new AlertDialog.Builder(this)
+                            showThemedDialog(new AlertDialog.Builder(this)
                                 .setTitle("Verify your email")
                                 .setMessage("Please verify " + address + " before logging in.")
                                 .setPositiveButton("Resend verification email", (dialog, which) ->
@@ -279,7 +279,7 @@ public class MainActivity extends Activity {
                                     firebaseAuth.signOut();
                                     showAuthScreen(false);
                                 })
-                                .show();
+                                );
                             return;
                         }
                         prefs.edit().putString("active_user", user.getEmail()).apply();
@@ -640,7 +640,7 @@ public class MainActivity extends Activity {
 
     private void chooseSheet(ArrayList<String> names) {
         String[] options = names.toArray(new String[0]);
-        new AlertDialog.Builder(this).setTitle("Choose timetable worksheet")
+        showThemedDialog(new AlertDialog.Builder(this).setTitle("Choose timetable worksheet")
             .setItems(options, (dialog, which) -> {
                 XlsxTimetableReader.Sheet selected = importedWorkbook.sheets.get(which);
                 ArrayList<String> sections = XlsxTimetableReader.sectionsFor(selected);
@@ -649,7 +649,7 @@ public class MainActivity extends Activity {
                     return;
                 }
                 chooseSemester(selected, sections);
-            }).setNegativeButton("Cancel", null).show();
+            }).setNegativeButton("Cancel", null));
     }
 
     private void chooseSemester(XlsxTimetableReader.Sheet sheet, ArrayList<String> sections) {
@@ -660,9 +660,9 @@ public class MainActivity extends Activity {
             if (!semesters.contains(semester)) semesters.add(semester);
         }
         String[] options = semesters.toArray(new String[0]);
-        new AlertDialog.Builder(this).setTitle("Choose degree and semester")
+        showThemedDialog(new AlertDialog.Builder(this).setTitle("Choose degree and semester")
             .setItems(options, (dialog, which) -> chooseSection(sheet, sections, semesters.get(which)))
-            .setNegativeButton("Back", (dialog, which) -> chooseSheet(sheetNames())).show();
+            .setNegativeButton("Back", (dialog, which) -> chooseSheet(sheetNames())));
     }
 
     private void chooseSection(XlsxTimetableReader.Sheet sheet, ArrayList<String> sections, String semester) {
@@ -670,9 +670,9 @@ public class MainActivity extends Activity {
         for (String section : sections)
             if (section.equals(semester) || section.startsWith(semester + "-")) matching.add(section);
         String[] options = matching.toArray(new String[0]);
-        new AlertDialog.Builder(this).setTitle("Choose section")
+        showThemedDialog(new AlertDialog.Builder(this).setTitle("Choose section")
             .setItems(options, (dialog, which) -> previewImport(sheet, matching.get(which)))
-            .setNegativeButton("Back", (dialog, which) -> chooseSemester(sheet, sections)).show();
+            .setNegativeButton("Back", (dialog, which) -> chooseSemester(sheet, sections)));
     }
 
     private ArrayList<String> sheetNames() {
@@ -690,7 +690,7 @@ public class MainActivity extends Activity {
             showMessage("No subjects could be extracted for " + section + ". Try another section.");
             return;
         }
-        new AlertDialog.Builder(this).setTitle("Preview • " + section)
+        showThemedDialog(new AlertDialog.Builder(this).setTitle("Preview • " + section)
             .setMessage("Worksheet: " + sheet.name + "\nDetected subjects: " + extracted.size() + "\nClass periods: " + extractedSlots.size() + "\n\n" + preview +
                 "\nThis preview is extracted from the selected Excel file. Check it before importing.")
             .setNegativeButton("Cancel", null)
@@ -711,7 +711,7 @@ public class MainActivity extends Activity {
                 saveData();
                 refreshContent();
                 showMessage("Import complete. Added " + added + " new subjects. Existing subjects and attendance totals were kept unchanged. Review the subject list before recording attendance.");
-            }).show();
+            }));
     }
 
     private void showWeeklyTimetable() {
@@ -748,9 +748,9 @@ public class MainActivity extends Activity {
         }
         ScrollView scroll = new ScrollView(this);
         scroll.addView(content);
-        new AlertDialog.Builder(this).setTitle("My weekly timetable")
+        showThemedDialog(new AlertDialog.Builder(this).setTitle("My weekly timetable")
             .setView(scroll).setPositiveButton("Close", null)
-            .setNeutralButton("Replace timetable", (dialog, which) -> chooseTimetable()).show();
+            .setNeutralButton("Replace timetable", (dialog, which) -> chooseTimetable()));
     }
 
     private void refreshContent() {
@@ -940,7 +940,7 @@ public class MainActivity extends Activity {
         EditText threshold = dialogField("Required attendance (%)", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         threshold.setText("75");
         form.addView(name); form.addView(attended); form.addView(held); form.addView(threshold);
-        new AlertDialog.Builder(this).setTitle("Add a subject").setView(form)
+        showThemedDialog(new AlertDialog.Builder(this).setTitle("Add a subject").setView(form)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Save", (d, w) -> {
                 String n = name.getText().toString().trim();
@@ -955,7 +955,7 @@ public class MainActivity extends Activity {
                     addHistory("Added subject: " + n);
                     saveData(); refreshContent();
                 } catch (Exception ex) { showMessage("Please enter a subject name and valid class counts (attended cannot exceed held)."); }
-            }).show();
+            }));
     }
 
     private int safeSkips(Subject s, double required) {
@@ -978,7 +978,7 @@ public class MainActivity extends Activity {
         held.setText(String.valueOf(s.held));
         threshold.setText(formatThreshold(s.threshold));
         form.addView(name); form.addView(attended); form.addView(held); form.addView(threshold);
-        new AlertDialog.Builder(this).setTitle("Edit subject")
+        showThemedDialog(new AlertDialog.Builder(this).setTitle("Edit subject")
             .setView(form).setNegativeButton("Cancel", null)
             .setPositiveButton("Save changes", (d, w) -> {
                 String n = name.getText().toString().trim();
@@ -994,7 +994,7 @@ public class MainActivity extends Activity {
                 } catch (Exception ex) {
                     showMessage("Enter a subject name, valid class counts, and a requirement between 1 and 100%.");
                 }
-            }).show();
+            }));
     }
 
     private void confirmDeleteSubject(int index) {
@@ -1066,7 +1066,7 @@ public class MainActivity extends Activity {
         gap(form, 8);
         form.addView(remainingField);
 
-        new AlertDialog.Builder(this)
+        showThemedDialog(new AlertDialog.Builder(this)
             .setTitle("AI risk • " + subject.name)
             .setView(form)
             .setNegativeButton("Cancel", null)
@@ -1090,7 +1090,7 @@ public class MainActivity extends Activity {
                     showMessage("Enter how many classes you expect to remain (5–60).");
                 }
             })
-            .show();
+            );
     }
 
     private void runAiRiskEstimate(
