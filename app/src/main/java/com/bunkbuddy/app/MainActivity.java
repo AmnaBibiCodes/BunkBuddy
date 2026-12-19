@@ -1066,7 +1066,7 @@ public class MainActivity extends Activity {
     private void showAiRiskDialog(int index) {
         Subject subject = subjects.get(index);
         EditText remainingField = dialogField(
-            "Estimated classes remaining (5–60)",
+            "",
             InputType.TYPE_CLASS_NUMBER
         );
         LinearLayout form = new LinearLayout(this);
@@ -1076,7 +1076,9 @@ public class MainActivity extends Activity {
             "The model uses your attendance totals, required percentage, recent attendance history, and your estimate of remaining classes.",
             13, muted, false
         ));
-        gap(form, 8);
+        gap(form, 12);
+        form.addView(text("Estimated classes remaining (5–60)", 13, ink, true));
+        gap(form, 5);
         form.addView(remainingField);
 
         showThemedDialog(new AlertDialog.Builder(this)
@@ -1175,10 +1177,14 @@ public class MainActivity extends Activity {
 
     private void showSkipDialog(int index) {
         Subject s = subjects.get(index);
-        EditText threshold = dialogField("Required attendance (%)", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        EditText threshold = dialogField("", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         threshold.setText(formatThreshold(s.threshold));
         LinearLayout form = new LinearLayout(this);
-        form.setPadding(dp(20), dp(8), dp(20), 0); form.addView(threshold);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(8), dp(20), 0);
+        form.addView(text("Required attendance (%)", 13, ink, true));
+        gap(form, 5);
+        form.addView(threshold);
         showThemedDialog(new AlertDialog.Builder(this).setTitle("Can I skip " + s.name + "?").setView(form)
             .setNegativeButton("Close", null)
             .setPositiveButton("Calculate", (d, w) -> {
