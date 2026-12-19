@@ -94,7 +94,7 @@ public class MainActivity extends Activity {
         Subject(String name, int attended, int held) {
             this.name = name; this.attended = attended; this.held = held;
         }
-        double percent() { return held == 0 ? 0 : attended * 100.0 / held; }
+        double percent() { return held == 0 ? 100.0 : attended * 100.0 / held; }
     }
 
     private static class RecentAttendance {
@@ -147,8 +147,7 @@ public class MainActivity extends Activity {
 
         TextView tagline = text("Track. Attend. Excel.", 15, muted, false);
         tagline.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams taglineLp = new LinearLayout.LayoutParams(-1, -2);
-        taglineLp.topMargin = dp(5);
+        LinearLayout.LayoutParams taglineLp = new LinearLayout.LayoutParams(-1, -2);        taglineLp.topMargin = dp(5);
         splash.addView(tagline, taglineLp);
         setContentView(splash);
     }
@@ -297,8 +296,7 @@ public class MainActivity extends Activity {
                 }
                 firebaseAuth.sendPasswordResetEmail(address).addOnCompleteListener(this, task ->
                     showMessage(task.isSuccessful()
-                        ? "Password reset email sent to " + address + "."
-                        : "Couldn't send reset email. " +
+                        ? "Password reset email sent to " + address + "."                        : "Couldn't send reset email. " +
                             (task.getException() == null ? "Please try again." : task.getException().getLocalizedMessage())));
             });
         }
@@ -447,8 +445,7 @@ public class MainActivity extends Activity {
             byte[] bytes = digest.digest(("BunkBuddy-local-demo:" + password).getBytes(StandardCharsets.UTF_8));
             StringBuilder result = new StringBuilder();
             for (byte value : bytes) result.append(String.format(Locale.US, "%02x", value));
-            return result.toString();
-        } catch (Exception ex) { return ""; }
+            return result.toString();        } catch (Exception ex) { return ""; }
     }
 
     private void logout() {
@@ -597,7 +594,6 @@ public class MainActivity extends Activity {
 
         historyList = new LinearLayout(this); historyList.setOrientation(1);
         gap(page, 8); page.addView(historyList);
-
         gap(page, 18);
         TextView note = text("Signed in as " + prefs.getString("active_user", "student") + ". This demo account and attendance data are stored on this phone only.", 12, muted, false);
         page.addView(note);
@@ -747,15 +743,14 @@ public class MainActivity extends Activity {
             }
         }
         ScrollView scroll = new ScrollView(this);
-        scroll.addView(content);
-        showThemedDialog(new AlertDialog.Builder(this).setTitle("My weekly timetable")
+        scroll.addView(content);        showThemedDialog(new AlertDialog.Builder(this).setTitle("My weekly timetable")
             .setView(scroll).setPositiveButton("Close", null)
             .setNeutralButton("Replace timetable", (dialog, which) -> chooseTimetable()));
     }
 
     private void refreshContent() {
         double total = 0; int count = 0;
-        for (Subject s : subjects) if (s.held > 0) { total += s.percent(); count++; }
+        for (Subject s : subjects) { total += s.percent(); count++; }
         overall.setText(count == 0 ? "—" : String.format(Locale.getDefault(), "%.1f%%", total / count));
         int attendedTotal = 0, heldTotal = 0;
         for (Subject subject : subjects) { attendedTotal += subject.attended; heldTotal += subject.held; }
@@ -897,8 +892,7 @@ public class MainActivity extends Activity {
             (s.percent() + 1e-9 < s.threshold ? "Below requirement" :
             (s.percent() < s.threshold + 5 ? "At risk" : "On track"));
         int statusColor = status.equals("Below requirement") ? Color.rgb(190, 55, 55) :
-            (status.equals("At risk") ? accent : Color.rgb(22, 131, 74));
-        c.addView(text("Status: " + status + "  •  Required: " + formatThreshold(s.threshold) + "%", 12, statusColor, true));
+            (status.equals("At risk") ? accent : Color.rgb(22, 131, 74));        c.addView(text("Status: " + status + "  •  Required: " + formatThreshold(s.threshold) + "%", 12, statusColor, true));
         gap(c, 12);
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
@@ -934,12 +928,23 @@ public class MainActivity extends Activity {
         LinearLayout form = new LinearLayout(this);
         form.setPadding(dp(18), dp(8), dp(18), 0);
         form.setOrientation(1);
-        EditText name = dialogField("Subject name", InputType.TYPE_CLASS_TEXT);
-        EditText attended = dialogField("Classes attended so far", InputType.TYPE_CLASS_NUMBER);
-        EditText held = dialogField("Classes held so far", InputType.TYPE_CLASS_NUMBER);
-        EditText threshold = dialogField("Required attendance (%)", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        EditText name = dialogField("Enter subject name", InputType.TYPE_CLASS_TEXT);
+        EditText attended = dialogField("", InputType.TYPE_CLASS_NUMBER);
+        EditText held = dialogField("", InputType.TYPE_CLASS_NUMBER);
+        EditText threshold = dialogField("", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        attended.setText("0");
+        held.setText("0");
         threshold.setText("75");
-        form.addView(name); form.addView(attended); form.addView(held); form.addView(threshold);
+        form.addView(name);
+        gap(form, 10);
+        form.addView(text("Classes attended so far", 13, ink, true));
+        form.addView(attended);
+        gap(form, 8);
+        form.addView(text("Classes held so far", 13, ink, true));
+        form.addView(held);
+        gap(form, 8);
+        form.addView(text("Required attendance (%)", 13, ink, true));
+        form.addView(threshold);
         showThemedDialog(new AlertDialog.Builder(this).setTitle("Add a subject").setView(form)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Save", (d, w) -> {
@@ -969,15 +974,24 @@ public class MainActivity extends Activity {
         LinearLayout form = new LinearLayout(this);
         form.setPadding(dp(18), dp(8), dp(18), 0);
         form.setOrientation(1);
-        EditText name = dialogField("Subject name", InputType.TYPE_CLASS_TEXT);
-        EditText attended = dialogField("Classes attended so far", InputType.TYPE_CLASS_NUMBER);
-        EditText held = dialogField("Classes held so far", InputType.TYPE_CLASS_NUMBER);
-        EditText threshold = dialogField("Required attendance (%)", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        EditText name = dialogField("Enter subject name", InputType.TYPE_CLASS_TEXT);
+        EditText attended = dialogField("", InputType.TYPE_CLASS_NUMBER);
+        EditText held = dialogField("", InputType.TYPE_CLASS_NUMBER);
+        EditText threshold = dialogField("", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         name.setText(s.name);
         attended.setText(String.valueOf(s.attended));
         held.setText(String.valueOf(s.held));
         threshold.setText(formatThreshold(s.threshold));
-        form.addView(name); form.addView(attended); form.addView(held); form.addView(threshold);
+        form.addView(name);
+        gap(form, 10);
+        form.addView(text("Classes attended so far", 13, ink, true));
+        form.addView(attended);
+        gap(form, 8);
+        form.addView(text("Classes held so far", 13, ink, true));
+        form.addView(held);
+        gap(form, 8);
+        form.addView(text("Required attendance (%)", 13, ink, true));
+        form.addView(threshold);
         showThemedDialog(new AlertDialog.Builder(this).setTitle("Edit subject")
             .setView(form).setNegativeButton("Cancel", null)
             .setPositiveButton("Save changes", (d, w) -> {
@@ -1047,8 +1061,7 @@ public class MainActivity extends Activity {
                 recent.missed++;
             }
         }
-        return recent;
-    }
+        return recent;    }
 
     private void showAiRiskDialog(int index) {
         Subject subject = subjects.get(index);
@@ -1197,8 +1210,7 @@ public class MainActivity extends Activity {
         ArrayList<ArrayList<Object>> summaryRows = new ArrayList<>();
         summaryRows.add(row("Subject", "Attended", "Missed", "Held", "Attendance %", "Required %", "Safe Skips"));
         for (Subject subject : subjects) {
-            summaryRows.add(row(subject.name, subject.attended, Math.max(0, subject.held - subject.attended),
-                subject.held, String.format(Locale.US, "%.2f", subject.percent()),
+            summaryRows.add(row(subject.name, subject.attended, Math.max(0, subject.held - subject.attended),                subject.held, String.format(Locale.US, "%.2f", subject.percent()),
                 String.format(Locale.US, "%.2f", subject.threshold), safeSkips(subject, subject.threshold)));
         }
 
@@ -1347,8 +1359,7 @@ public class MainActivity extends Activity {
         TextView t = text(message, 13, muted, false);
         t.setPadding(dp(14), dp(16), dp(14), dp(16)); t.setBackground(bg(Color.WHITE, 14)); return t;
     }
-    private EditText dialogField(String hint, int inputType) {
-        EditText e = new EditText(this); e.setHint(hint); e.setInputType(inputType);
+    private EditText dialogField(String hint, int inputType) {        EditText e = new EditText(this); e.setHint(hint); e.setInputType(inputType);
         e.setSingleLine(true); e.setTextSize(15); return e;
     }
     private void rowTitle(LinearLayout parent, String title, String action, Runnable callback) {
