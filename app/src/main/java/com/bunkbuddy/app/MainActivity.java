@@ -26,6 +26,18 @@ import android.text.TextWatcher;
 
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.auth.AuthCredential;
+import com.google.firebase.auth.GoogleAuthProvider;
+
+import androidx.credentials.Credential;
+import androidx.credentials.CredentialManager;
+import androidx.credentials.CustomCredential;
+import androidx.credentials.GetCredentialRequest;
+import androidx.credentials.GetCredentialResponse;
+import androidx.credentials.CredentialManagerCallback;
+import androidx.credentials.exceptions.GetCredentialException;
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 
 import java.util.Collections;
 
@@ -293,7 +305,7 @@ public class MainActivity extends Activity {
         google.setTextColor(ink);
         google.setBackground(bg(Color.WHITE, 14));
         root.addView(google, new LinearLayout.LayoutParams(-1, dp(50)));
-        google.setOnClickListener(v -> showMessage("Google sign-in will be connected in a separate step."));
+        google.setOnClickListener(v -> signInWithGoogle(google));
         gap(root, 18);
         LinearLayout switchRow = new LinearLayout(this);
         switchRow.setGravity(Gravity.CENTER);
@@ -304,6 +316,88 @@ public class MainActivity extends Activity {
         action.setOnClickListener(v -> showAuthScreen(!signup));
         root.addView(switchRow);
         setContentView(scroll);
+    }
+
+    private void signInWithGoogle(Button googleButton) {
+        googleButton.setEnabled(false);
+
+        try {
+            GetGoogleIdOption googleOption = new GetGoogleIdOption.Builder()
+                .setFilterByAuthorizedAccounts(false)
+                .setServerClientId(getString(R.string.default_web_client_id))
+                .setAutoSelectEnabled(false)
+                .build();
+
+            GetCredentialRequest request = new GetCredentialRequest.Builder()
+                .addCredentialOption(googleOption)
+                .build();
+
+            CredentialManager credentialManager = CredentialManager.create(this);
+            credentialManager.getCredentialAsync(
+                this,
+                request,
+                null,
+                getMainExecutor(),
+                new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
+                    @Override
+                    public void onResult(GetCredentialResponse result) {
+                        Credential credential = result.getCredential();
+
+                        if (credential instanceof CustomCredential
+                            && GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(
+                                ((CustomCredential) credential).getType())) {
+                            try {
+                                GoogleIdTokenCredential googleCredential =
+                                    GoogleIdTokenCredential.createFrom(credential.getData());
+                                String idToken = googleCredential.getIdToken();
+                                AuthCredential firebaseCredential =
+                                    GoogleAuthProvider.getCredential(idToken, null);
+
+                                firebaseAuth.signInWithCredential(firebaseCredential)
+                                    .addOnCompleteListener(MainActivity.this, task -> {
+                                        googleButton.setEnabled(true);
+                                        if (!task.isSuccessful()) {
+                                            showMessage("Google sign-in failed: " +
+                                                (task.getException() == null
+                                                    ? "Please try again."
+                                                    : task.getException().getLocalizedMessage()));
+                                            return;
+                                        }
+
+                                        FirebaseUser user = firebaseAuth.getCurrentUser();
+                                        if (user == null) {
+                                            showMessage("Google account was signed in, but we couldn't load your profile.");
+                                            return;
+                                        }
+
+                                        prefs.edit().putString("active_user", user.getEmail()).apply();
+                                        render();
+                                    });
+                            } catch (Exception ex) {
+                                googleButton.setEnabled(true);
+                                showMessage("Couldn't read your Google account credentials. Please try again.");
+                            }
+                        } else {
+                            googleButton.setEnabled(true);
+                            showMessage("Please choose a Google account to continue.");
+                        }
+                    }
+
+                    @Override
+                    public void onError(GetCredentialException e) {
+                        googleButton.setEnabled(true);
+                        showMessage("Google sign-in cancelled or unavailable: " +
+                            (e.getLocalizedMessage() == null
+                                ? "Please try again."
+                                : e.getLocalizedMessage()));
+                    }
+                }
+            );
+        } catch (Exception ex) {
+            googleButton.setEnabled(true);
+            showMessage("Google sign-in couldn't start: " +
+                (ex.getLocalizedMessage() == null ? "Please try again." : ex.getLocalizedMessage()));
+        }
     }
 
     private EditText authField(String hint, int type) {
