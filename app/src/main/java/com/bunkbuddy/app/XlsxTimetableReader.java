@@ -175,7 +175,7 @@ final class XlsxTimetableReader {
             if (sectionCell == null || !sameSection(sectionCell, selectedSection)) continue;
             for (String col : PERIOD_COLUMNS) {
                 String raw = row.get(col);
-                String subject = cleanSubject(raw);
+                String subject = subjectWithType(raw);
                 if (subject != null) subjects.add(subject);
             }
         }
@@ -191,7 +191,7 @@ final class XlsxTimetableReader {
             String sectionCell = row.get("D");
             if (sectionCell == null || !sameSection(sectionCell, selectedSection)) continue;
             for (int i = 0; i < PERIOD_COLUMNS.length; i++) {
-                String subject = cleanSubject(row.get(PERIOD_COLUMNS[i]));
+                String subject = subjectWithType(row.get(PERIOD_COLUMNS[i]));
                 if (subject != null && !activeDay.isEmpty())
                     slots.add(new TimetableSlot(activeDay, PERIOD_TIMES[i], subject));
             }
@@ -210,7 +210,7 @@ final class XlsxTimetableReader {
             if (sectionCell == null || !sameSection(sectionCell, selectedSection)) continue;
             for (int i = 0; i < PERIOD_COLUMNS.length; i++) {
                 String raw = row.get(PERIOD_COLUMNS[i]);
-                String subject = cleanSubject(raw);
+                String subject = subjectWithType(raw);
                 if (subject != null) {
                     if (count++ < 35) out.append(activeDay.isEmpty() ? "Class" : activeDay)
                         .append(" • ").append(PERIOD_TIMES[i]).append("\n")
@@ -223,6 +223,26 @@ final class XlsxTimetableReader {
         return out.toString();
     }
 
+    // Read the class marker before removing room/teacher details.
+    // CL / CS Lab / Lab = practical; R = theory. Unknown formats remain unsuffixed.
+    private static String subjectWithType(String raw) {
+        String subject = cleanSubject(raw);
+        if (subject == null) return null;
+        String type = classType(raw);
+        return type == null ? subject : subject + " (" + type + ")";
+    }
+
+    private static String classType(String raw) {
+        if (raw == null) return null;
+        String value = raw.replace('\n', ' ').replace('\r', ' ');
+        if (java.util.regex.Pattern.compile("(?i)\\b(CL|CS\\s*Lab|Lab)\\s*#?\\s*\\d*\\b").matcher(value).find())
+            return "Lab";
+        if (java.util.regex.Pattern.compile("(?i)\\bR\\s*#\\s*\\d+\\b").matcher(value).find()
+            || java.util.regex.Pattern.compile("(?i)\\bR\\s+\\d+\\b").matcher(value).find())
+            return "Theory";
+        return null;
+    }
+
     private static String cleanSubject(String raw) {
         if (raw == null) return null;
         String s = raw.replace('\n', ' ').replace('\r', ' ').trim();
@@ -231,7 +251,7 @@ final class XlsxTimetableReader {
         if (lower.contains("room") || lower.contains("period") || lower.contains("time table") ||
             lower.equals("subject") || lower.equals("course") || lower.matches("p\\s*\\d+")) return null;
         s = s.replaceAll("\\([^)]*\\)", " ");
-        s = s.replaceAll("(?i)\\b(CL|R)\\s*#?\\s*\\d+\\b", " ");
+        s = s.replaceAll("(?i)\\b(CS\\s*Lab|CL|Lab|R)\\s*#?\\s*\\d+\\b", " ");
         s = s.replaceAll("(?i)\\b(P|C)\\s*\\d+\\b", " ");
         s = s.replaceAll("\\s+", " ").replaceAll("^[\\s,;:/-]+|[\\s,;:/-]+$", "").trim();
         if (s.length() < 2 || s.matches("(?i)^(lab|lecture|tutorial|recitation|class|break|lunch)$")) return null;
