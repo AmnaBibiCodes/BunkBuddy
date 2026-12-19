@@ -53,6 +53,9 @@ import java.nio.charset.StandardCharsets;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
@@ -79,6 +82,7 @@ public class MainActivity extends Activity {
     private Button selectAllHistoryButton;
     private Button deleteSelectedHistoryButton;
     private static final int PICK_TIMETABLE = 4107;
+    private static final int CREATE_ATTENDANCE_XLSX = 4108;
     private XlsxTimetableReader.Workbook importedWorkbook;
     private Interpreter riskInterpreter;
 
@@ -570,7 +574,7 @@ public class MainActivity extends Activity {
         historyHeader.setGravity(Gravity.CENTER_VERTICAL);
         historyHeader.addView(text("Attendance history", 20, ink, true), new LinearLayout.LayoutParams(0, -2, 1));
         Button undo = smallButton("Undo last"); historyHeader.addView(undo);
-        Button export = smallButton("Export CSV");
+        Button export = smallButton("Export Excel");
         LinearLayout.LayoutParams exportLp = new LinearLayout.LayoutParams(-2, -2);
         exportLp.leftMargin = dp(6); historyHeader.addView(export, exportLp);
         undo.setOnClickListener(v -> undoLastAttendance());
@@ -612,8 +616,18 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != PICK_TIMETABLE || resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
+        if (requestCode == CREATE_ATTENDANCE_XLSX) {
+            try {
+                writeAttendanceWorkbook(uri);
+                showMessage("Excel attendance report saved successfully.");
+            } catch (Exception ex) {
+                showMessage("Couldn't save the Excel report. Details: " + ex.getMessage());
+            }
+            return;
+        }
+        if (requestCode != PICK_TIMETABLE) return;
         try {
             importedWorkbook = XlsxTimetableReader.read(getContentResolver(), uri);
             ArrayList<String> names = new ArrayList<>();
@@ -1173,27 +1187,105 @@ public class MainActivity extends Activity {
             showMessage("There is no attendance data to export yet.");
             return;
         }
-        StringBuilder csv = new StringBuilder();
-        csv.append("Subject,Attended,Held,Missed,Attendance %,Required %,Safe Skips\n");
-        for (Subject subject : subjects) {
-            csv.append(csvCell(subject.name)).append(",")
-                .append(subject.attended).append(",").append(subject.held).append(",")
-                .append(subject.held - subject.attended).append(",")
-                .append(String.format(Locale.US, "%.2f", subject.percent())).append(",")
-                .append(String.format(Locale.US, "%.2f", subject.threshold)).append(",")
-                .append(safeSkips(subject, subject.threshold)).append("\n");
-        }
-        csv.append("\nHistory\nActivity\n");
-        for (String item : history) csv.append(csvCell(item)).append("\n");
-        Intent share = new Intent(Intent.ACTION_SEND);
-        share.setType("text/csv");
-        share.putExtra(Intent.EXTRA_SUBJECT, "BunkBuddy attendance report");
-        share.putExtra(Intent.EXTRA_TEXT, csv.toString());
-        startActivity(Intent.createChooser(share, "Share attendance report"));
+        Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        create.addCategory(Intent.CATEGORY_OPENABLE);
+        create.setType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        create.putExtra(Intent.EXTRA_TITLE, "BunkBuddy_Attendance.xlsx");
+        startActivityForResult(create, CREATE_ATTENDANCE_XLSX);
     }
 
-    private String csvCell(String value) {
-        return "\"" + value.replace("\"", "\"\"") + "\"";
+    private void writeAttendanceWorkbook(Uri uri) throws IOException {
+        ArrayList<ArrayList<Object>> summaryRows = new ArrayList<>();
+        summaryRows.add(row("Subject", "Attended", "Missed", "Held", "Attendance %", "Required %", "Safe Skips"));
+        for (Subject subject : subjects) {
+            summaryRows.add(row(subject.name, subject.attended, Math.max(0, subject.held - subject.attended),
+                subject.held, String.format(Locale.US, "%.2f", subject.percent()),
+                String.format(Locale.US, "%.2f", subject.threshold), safeSkips(subject, subject.threshold)));
+        }
+
+        ArrayList<ArrayList<Object>> historyRows = new ArrayList<>();
+        historyRows.add(row("No.", "Activity"));
+        for (int i = 0; i < history.size(); i++) historyRows.add(row(i + 1, history.get(i)));
+
+        OutputStream output = getContentResolver().openOutputStream(uri);
+        if (output == null) throw new IOException("The selected file could not be opened.");
+        try (ZipOutputStream zip = new ZipOutputStream(output)) {
+            addZipEntry(zip, "[Content_Types].xml",
+                "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
+                + "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
+                + "<Default Extension=\"xml\" ContentType=\"application/xml\"/>"
+                + "<Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>"
+                + "<Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>"
+                + "<Override PartName=\"/xl/worksheets/sheet2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>"
+                + "</Types>");
+            addZipEntry(zip, "_rels/.rels",
+                "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                + "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/>"
+                + "</Relationships>");
+            addZipEntry(zip, "xl/workbook.xml",
+                "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">"
+                + "<sheets><sheet name=\"Attendance Summary\" sheetId=\"1\" r:id=\"rId1\"/>"
+                + "<sheet name=\"Activity History\" sheetId=\"2\" r:id=\"rId2\"/></sheets></workbook>");
+            addZipEntry(zip, "xl/_rels/workbook.xml.rels",
+                "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                + "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/>"
+                + "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet2.xml\"/>"
+                + "</Relationships>");
+            addZipEntry(zip, "xl/worksheets/sheet1.xml", worksheetXml(summaryRows));
+            addZipEntry(zip, "xl/worksheets/sheet2.xml", worksheetXml(historyRows));
+        }
+    }
+
+    private ArrayList<Object> row(Object... values) {
+        ArrayList<Object> result = new ArrayList<>();
+        Collections.addAll(result, values);
+        return result;
+    }
+
+    private void addZipEntry(ZipOutputStream zip, String name, String content) throws IOException {
+        zip.putNextEntry(new ZipEntry(name));
+        zip.write(content.getBytes(StandardCharsets.UTF_8));
+        zip.closeEntry();
+    }
+
+    private String worksheetXml(ArrayList<ArrayList<Object>> rows) {
+        StringBuilder xml = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>");
+        xml.append("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>");
+        for (int r = 0; r < rows.size(); r++) {
+            xml.append("<row r=\"").append(r + 1).append("\">");
+            ArrayList<Object> cells = rows.get(r);
+            for (int c = 0; c < cells.size(); c++) {
+                Object value = cells.get(c);
+                String ref = excelColumn(c + 1) + (r + 1);
+                if (value instanceof Number) {
+                    xml.append("<c r=\"").append(ref).append("\"><v>").append(value).append("</v></c>");
+                } else {
+                    xml.append("<c r=\"").append(ref).append("\" t=\"inlineStr\"><is><t xml:space=\"preserve\">")
+                        .append(xmlEscape(String.valueOf(value))).append("</t></is></c>");
+                }
+            }
+            xml.append("</row>");
+        }
+        return xml.append("</sheetData></worksheet>").toString();
+    }
+
+    private String excelColumn(int number) {
+        StringBuilder column = new StringBuilder();
+        while (number > 0) {
+            int remainder = (number - 1) % 26;
+            column.insert(0, (char)('A' + remainder));
+            number = (number - 1) / 26;
+        }
+        return column.toString();
+    }
+
+    private String xmlEscape(String value) {
+        return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            .replace("\"", "&quot;").replace("'", "&apos;");
     }
 
     private void undoLastAttendance() {
