@@ -838,12 +838,11 @@ public class MainActivity extends Activity {
     private void confirmDeleteSelectedHistory() {
         if (selectedHistoryIndices.isEmpty()) return;
         int count = selectedHistoryIndices.size();
-        new AlertDialog.Builder(this)
+        showThemedDialog(new AlertDialog.Builder(this)
             .setTitle("Delete " + count + " history entr" + (count == 1 ? "y" : "ies") + "?")
             .setMessage("Selected attendance entries will also be removed from the subject totals. Other history items will only be deleted from the activity list.")
             .setNegativeButton("Cancel", null)
-            .setPositiveButton("Delete", (dialog, which) -> deleteSelectedHistory())
-            .show();
+            .setPositiveButton("Delete", (dialog, which) -> deleteSelectedHistory()));
     }
 
     private void deleteSelectedHistory() {
@@ -1000,7 +999,7 @@ public class MainActivity extends Activity {
 
     private void confirmDeleteSubject(int index) {
         Subject s = subjects.get(index);
-        new AlertDialog.Builder(this).setTitle("Delete " + s.name + "?")
+        showThemedDialog(new AlertDialog.Builder(this).setTitle("Delete " + s.name + "?")
             .setMessage("This removes the subject and its attendance totals from this phone. Existing history entries will remain.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Delete", (d, w) -> {
@@ -1008,16 +1007,16 @@ public class MainActivity extends Activity {
                 subjects.remove(index);
                 addHistory("Deleted subject: " + removed);
                 saveData(); refreshContent();
-            }).show();
+            }));
     }
 
     private void showMarkDialog(int index) {
         Subject s = subjects.get(index);
-        new AlertDialog.Builder(this).setTitle("Record " + s.name)
+        showThemedDialog(new AlertDialog.Builder(this).setTitle("Record " + s.name)
             .setMessage("What happened in this class?")
             .setPositiveButton("Attended", (d, w) -> recordClass(index, true))
             .setNegativeButton("Missed", (d, w) -> recordClass(index, false))
-            .setNeutralButton("Cancel", null).show();
+            .setNeutralButton("Cancel", null));
     }
 
     private void recordClass(int index, boolean attended) {
@@ -1167,7 +1166,7 @@ public class MainActivity extends Activity {
         threshold.setText(formatThreshold(s.threshold));
         LinearLayout form = new LinearLayout(this);
         form.setPadding(dp(20), dp(8), dp(20), 0); form.addView(threshold);
-        new AlertDialog.Builder(this).setTitle("Can I skip " + s.name + "?").setView(form)
+        showThemedDialog(new AlertDialog.Builder(this).setTitle("Can I skip " + s.name + "?").setView(form)
             .setNegativeButton("Close", null)
             .setPositiveButton("Calculate", (d, w) -> {
                 try {
@@ -1179,7 +1178,7 @@ public class MainActivity extends Activity {
                         : String.format(Locale.getDefault(), "If you miss one more class, your attendance will fall to %.1f%%, below the %.1f%% requirement.", after, required);
                     showMessage(message);
                 } catch (Exception ex) { showMessage("Enter a valid requirement between 1 and 100."); }
-            }).show();
+            }));
     }
 
     private void exportReport() {
@@ -1313,7 +1312,37 @@ public class MainActivity extends Activity {
             String.format(Locale.getDefault(), "%.1f", value);
     }
     private void addHistory(String item) { history.add(item); }
-    private void showMessage(String message) { new AlertDialog.Builder(this).setMessage(message).setPositiveButton("OK", null).show(); }
+    private void showMessage(String message) {
+        showThemedDialog(new AlertDialog.Builder(this).setMessage(message).setPositiveButton("OK", null));
+    }
+
+    private void showThemedDialog(AlertDialog.Builder builder) {
+        AlertDialog dialog = builder.create();
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(bg(Color.rgb(255, 255, 255), 22));
+            dialog.getWindow().setDimAmount(0.48f);
+        }
+        int titleId = getResources().getIdentifier("alertTitle", "id", "android");
+        TextView title = dialog.findViewById(titleId);
+        if (title != null) {
+            title.setTextColor(ink);
+            title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            title.setTextSize(19);
+        }
+        int messageId = getResources().getIdentifier("message", "id", "android");
+        TextView message = dialog.findViewById(messageId);
+        if (message != null) {
+            message.setTextColor(Color.rgb(83, 94, 101));
+            message.setTextSize(14);
+        }
+        Button positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        Button negative = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+        Button neutral = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+        if (positive != null) positive.setTextColor(accent);
+        if (negative != null) negative.setTextColor(muted);
+        if (neutral != null) neutral.setTextColor(muted);
+    }
     private TextView emptyMessage(String message) {
         TextView t = text(message, 13, muted, false);
         t.setPadding(dp(14), dp(16), dp(14), dp(16)); t.setBackground(bg(Color.WHITE, 14)); return t;
