@@ -348,7 +348,7 @@ public class MainActivity extends Activity {
                                 ((CustomCredential) credential).getType())) {
                             try {
                                 GoogleIdTokenCredential googleCredential =
-                                    GoogleIdTokenCredential.createFrom(credential.getData());
+                                    GoogleIdTokenCredential.createFrom(((CustomCredential) credential).getData());
                                 String idToken = googleCredential.getIdToken();
                                 AuthCredential firebaseCredential =
                                     GoogleAuthProvider.getCredential(idToken, null);
