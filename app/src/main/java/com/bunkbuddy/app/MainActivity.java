@@ -570,7 +570,7 @@ public class MainActivity extends Activity {
         historyHeader.setGravity(Gravity.CENTER_VERTICAL);
         historyHeader.addView(text("Attendance history", 20, ink, true), new LinearLayout.LayoutParams(0, -2, 1));
         Button undo = smallButton("Undo last"); historyHeader.addView(undo);
-        Button export = smallButton("Export Excel");
+        Button export = smallButton("Export CSV");
         LinearLayout.LayoutParams exportLp = new LinearLayout.LayoutParams(-2, -2);
         exportLp.leftMargin = dp(6); historyHeader.addView(export, exportLp);
         undo.setOnClickListener(v -> undoLastAttendance());
