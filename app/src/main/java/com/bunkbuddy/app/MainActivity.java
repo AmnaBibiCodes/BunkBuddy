@@ -463,7 +463,11 @@ public class MainActivity extends Activity {
     private void loadData() {
         subjects.clear(); history.clear();
         try {
-            JSONArray saved = new JSONArray(prefs.getString("subjects", "[]"));
+            String activeSection = prefs.getString("timetable_section", "");
+            String savedSubjects = activeSection.isEmpty()
+                ? prefs.getString("subjects", "[]")
+                : prefs.getString(sectionStorageKey(activeSection), prefs.getString("subjects", "[]"));
+            JSONArray saved = new JSONArray(savedSubjects);
             for (int i = 0; i < saved.length(); i++) {
                 JSONObject o = saved.getJSONObject(i);
                 Subject subject = new Subject(o.getString("name"), o.getInt("attended"), o.getInt("held"));
@@ -480,6 +484,10 @@ public class MainActivity extends Activity {
                     slot.getString("day"), slot.getString("time"), slot.getString("subject")));
             }
         } catch (Exception ignored) { }
+    }
+
+    private String sectionStorageKey(String section) {
+        return "subjects_section_" + section.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]+", "_");
     }
 
     private void saveData() {
@@ -502,6 +510,9 @@ public class MainActivity extends Activity {
             prefs.edit().putString("subjects", saved.toString())
                 .putString("history", logs.toString())
                 .putString("timetable_slots", slots.toString()).apply();
+            String activeSection = prefs.getString("timetable_section", "");
+            if (!activeSection.isEmpty())
+                prefs.edit().putString(sectionStorageKey(activeSection), saved.toString()).apply();
         } catch (Exception ignored) { }
     }
 
@@ -1023,19 +1034,43 @@ public class MainActivity extends Activity {
                 "\n\nCredit-hour estimate: 1 per theory period and 1 per 3 lab periods. Check it before importing.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Import subjects", (dialog, which) -> {
+                // Save the currently selected section before switching to another one.
+                saveData();
+
+                ArrayList<Subject> savedForTarget = new ArrayList<>();
+                try {
+                    JSONArray sectionSaved = new JSONArray(prefs.getString(sectionStorageKey(section), "[]"));
+                    for (int i = 0; i < sectionSaved.length(); i++) {
+                        JSONObject o = sectionSaved.getJSONObject(i);
+                        Subject old = new Subject(o.getString("name"), o.getInt("attended"), o.getInt("held"));
+                        old.threshold = o.optDouble("threshold", 85.0);
+                        if (Math.abs(old.threshold - 75.0) < 0.0001) old.threshold = 85.0;
+                        savedForTarget.add(old);
+                    }
+                } catch (Exception ignored) { }
+
+                // Replace the visible subject list with this section's subjects only.
+                // Restore attendance if this section was imported before.
+                subjects.clear();
                 int added = 0;
                 for (String name : extracted) {
-                    boolean exists = false;
-                    for (Subject s : subjects) if (s.name.equalsIgnoreCase(name)) { exists = true; break; }
-                    if (!exists) {
+                    Subject restored = null;
+                    for (Subject old : savedForTarget) {
+                        if (old.name.equalsIgnoreCase(name)) { restored = old; break; }
+                    }
+                    if (restored != null) {
+                        subjects.add(restored);
+                    } else {
                         subjects.add(new Subject(name, 0, 0));
                         added++;
                     }
                 }
+
                 timetableSlots.clear();
                 timetableSlots.addAll(extractedSlots);
-                addHistory("Imported " + added + " subjects and " + extractedSlots.size() + " class periods from " + sheet.name + " • " + section);
+                addHistory("Imported " + added + " new subjects and " + extractedSlots.size() + " class periods from " + sheet.name + " • " + section);
                 prefs.edit().putString("timetable_section", section).putString("timetable_sheet", sheet.name).apply();
+                currentSubjectIndex = -1;
                 saveData();
                 refreshContent();
                 showSemesterSetupDialog();
