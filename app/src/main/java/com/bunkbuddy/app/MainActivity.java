@@ -78,6 +78,7 @@ public class MainActivity extends Activity {
     private TextView overall, statsSummary;
     private EditText searchField;
     private boolean sortLowestFirst = false;
+    private int currentSubjectIndex = -1;
     private final ArrayList<Integer> selectedHistoryIndices = new ArrayList<>();
     private boolean historySelectionMode = false;
     private LinearLayout historyActions;
@@ -503,113 +504,236 @@ public class MainActivity extends Activity {
     }
 
     private void render() {
+        currentSubjectIndex = -1;
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(paper);
         page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(20), dp(25), dp(20), dp(30));
+        page.setPadding(dp(20), dp(24), dp(20), dp(28));
         scroll.addView(page);
 
         LinearLayout topBar = new LinearLayout(this);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.addView(text("BunkBuddy", 30, ink, true), new LinearLayout.LayoutParams(0, -2, 1));
-        Button logout = smallButton("Log out");
-        topBar.addView(logout);
-        logout.setOnClickListener(v -> logout());
+        topBar.addView(text("BunkBuddy", 29, ink, true), new LinearLayout.LayoutParams(0, -2, 1));
+        Button more = smallButton("More");
+        topBar.addView(more);
+        more.setOnClickListener(v -> showHomeMenu());
         page.addView(topBar);
-        gap(page, 4);
-        page.addView(text("Your attendance, without the guesswork.", 14, muted, false));
-        Button importTimetable = smallButton("Upload Excel timetable");
-        LinearLayout.LayoutParams importLp = new LinearLayout.LayoutParams(-1, dp(46));
-        importLp.topMargin = dp(15);
-        page.addView(importTimetable, importLp);
-        importTimetable.setOnClickListener(v -> chooseTimetable());
-        Button viewTimetable = smallButton("View weekly timetable");
-        LinearLayout.LayoutParams viewTimetableLp = new LinearLayout.LayoutParams(-1, dp(44));
-        viewTimetableLp.topMargin = dp(8);
-        page.addView(viewTimetable, viewTimetableLp);
-        viewTimetable.setOnClickListener(v -> showWeeklyTimetable());
-        Button semesterSettings = smallButton("Semester dates & holidays");
-        LinearLayout.LayoutParams semesterSettingsLp = new LinearLayout.LayoutParams(-1, dp(42));
-        semesterSettingsLp.topMargin = dp(8);
-        page.addView(semesterSettings, semesterSettingsLp);
-        semesterSettings.setOnClickListener(v -> showSemesterSetupDialog());
+        gap(page, 3);
+        page.addView(text("Your subjects at a glance", 14, muted, false));
 
-        LinearLayout hero = card();
-        hero.setBackground(bg(ink, 20));
-        hero.addView(text("YOUR ATTENDANCE OVERVIEW", 11, Color.rgb(226, 190, 145), true));
-        gap(hero, 9);
-        overall = text("0%", 34, Color.WHITE, true);
-        hero.addView(overall);
-        hero.addView(text("Average attendance across your subjects", 13, Color.rgb(230, 234, 237), false));
-        gap(hero, 8);
-        statsSummary = text("0 subjects  •  0 periods attended  •  0 missed", 12, Color.rgb(230, 234, 237), false);
-        hero.addView(statsSummary);
-        gap(page, 20); page.addView(hero);
+        LinearLayout summary = card();
+        summary.setPadding(dp(15), dp(13), dp(15), dp(13));
+        summary.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout summaryLeft = new LinearLayout(this);
+        summaryLeft.setOrientation(LinearLayout.VERTICAL);
+        summaryLeft.addView(text("Overall attendance", 12, muted, false));
+        overall = text("—", 27, ink, true);
+        summaryLeft.addView(overall);
+        summary.addView(summaryLeft, new LinearLayout.LayoutParams(0, -2, 1));
+        statsSummary = text("0 subjects", 12, muted, false);
+        statsSummary.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
+        summary.addView(statsSummary);
+        LinearLayout.LayoutParams summaryLp = new LinearLayout.LayoutParams(-1, -2);
+        summaryLp.topMargin = dp(16);
+        page.addView(summary, summaryLp);
 
         LinearLayout subjectHeader = new LinearLayout(this);
         subjectHeader.setGravity(Gravity.CENTER_VERTICAL);
         subjectHeader.addView(text("My subjects", 20, ink, true), new LinearLayout.LayoutParams(0, -2, 1));
-        Button add = smallButton("Add subject");
-        subjectHeader.addView(add); add.setOnClickListener(v -> showAddSubject());
-        gap(page, 20); page.addView(subjectHeader);
+        Button add = smallButton("+ Add");
+        subjectHeader.addView(add);
+        add.setOnClickListener(v -> showAddSubject());
+        LinearLayout.LayoutParams headerLp = new LinearLayout.LayoutParams(-1, -2);
+        headerLp.topMargin = dp(22);
+        page.addView(subjectHeader, headerLp);
 
-        searchField = dialogField("Search subjects...", InputType.TYPE_CLASS_TEXT);
-        searchField.setPadding(dp(12), dp(8), dp(12), dp(8));
+        searchField = dialogField("Search subjects", InputType.TYPE_CLASS_TEXT);
+        searchField.setPadding(dp(13), dp(9), dp(13), dp(9));
         searchField.setBackground(bg(Color.WHITE, 12));
         LinearLayout.LayoutParams searchLp = new LinearLayout.LayoutParams(-1, -2);
-        searchLp.topMargin = dp(10); page.addView(searchField, searchLp);
-        Button sortButton = smallButton("Sort: default order");
-        LinearLayout.LayoutParams sortLp = new LinearLayout.LayoutParams(-2, dp(40));
-        sortLp.topMargin = dp(7); page.addView(sortButton, sortLp);
-        sortButton.setOnClickListener(v -> {
-            sortLowestFirst = !sortLowestFirst;
-            sortButton.setText(sortLowestFirst ? "Sort: lowest attendance first" : "Sort: default order");
-            refreshContent();
-        });
+        searchLp.topMargin = dp(10);
+        page.addView(searchField, searchLp);
+        subjectList = new LinearLayout(this);
+        subjectList.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams listLp = new LinearLayout.LayoutParams(-1, -2);
+        listLp.topMargin = dp(10);
+        page.addView(subjectList, listLp);
         searchField.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) { }
             @Override public void onTextChanged(CharSequence value, int start, int before, int count) { refreshContent(); }
             @Override public void afterTextChanged(Editable value) { }
         });
-        subjectList = new LinearLayout(this); subjectList.setOrientation(1);
-        gap(page, 10); page.addView(subjectList);
-
-        LinearLayout historyHeader = new LinearLayout(this);
-        historyHeader.setGravity(Gravity.CENTER_VERTICAL);
-        historyHeader.addView(text("Attendance history", 20, ink, true), new LinearLayout.LayoutParams(0, -2, 1));
-        Button undo = smallButton("Undo last"); historyHeader.addView(undo);
-        Button export = smallButton("Export Excel");
-        LinearLayout.LayoutParams exportLp = new LinearLayout.LayoutParams(-2, -2);
-        exportLp.leftMargin = dp(6); historyHeader.addView(export, exportLp);
-        undo.setOnClickListener(v -> undoLastAttendance());
-        export.setOnClickListener(v -> exportReport());
-        gap(page, 22); page.addView(historyHeader);
-
-        historyActions = new LinearLayout(this);
-        historyActions.setGravity(Gravity.CENTER_VERTICAL);
-        historySelectionLabel = text("Hold an entry to select it", 12, muted, false);
-        historyActions.addView(historySelectionLabel, new LinearLayout.LayoutParams(0, -2, 1));
-        selectAllHistoryButton = smallButton("Select all");
-        historyActions.addView(selectAllHistoryButton);
-        deleteSelectedHistoryButton = smallButton("Delete selected");
-        LinearLayout.LayoutParams deleteHistoryLp = new LinearLayout.LayoutParams(-2, dp(40));
-        deleteHistoryLp.leftMargin = dp(7);
-        historyActions.addView(deleteSelectedHistoryButton, deleteHistoryLp);
-        selectAllHistoryButton.setOnClickListener(v -> toggleSelectAllHistory());
-        deleteSelectedHistoryButton.setOnClickListener(v -> confirmDeleteSelectedHistory());
-        gap(page, 8); page.addView(historyActions);
-
-        historyList = new LinearLayout(this); historyList.setOrientation(1);
-        gap(page, 8); page.addView(historyList);
-        gap(page, 18);
-        TextView note = text("Signed in as " + prefs.getString("active_user", "student") + ". This demo account and attendance data are stored on this phone only.", 12, muted, false);
-        page.addView(note);
+        TextView footer = text("Tap a subject to manage its attendance.", 12, muted, false);
+        footer.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams footerLp = new LinearLayout.LayoutParams(-1, -2);
+        footerLp.topMargin = dp(18);
+        page.addView(footer, footerLp);
         setContentView(scroll);
         refreshContent();
     }
 
+    private void showHomeMenu() {
+        String[] options = {"Upload Excel timetable", "View weekly timetable",
+            "Semester dates & holidays", "Export attendance report", "Undo last attendance", "Log out"};
+        showThemedDialog(new AlertDialog.Builder(this).setTitle("BunkBuddy")
+            .setItems(options, (dialog, which) -> {
+                switch (which) {
+                    case 0: chooseTimetable(); break;
+                    case 1: showWeeklyTimetable(); break;
+                    case 2: showSemesterSetupDialog(); break;
+                    case 3: exportReport(); break;
+                    case 4: undoLastAttendance(); break;
+                    case 5: logout(); break;
+                }
+            }).setNegativeButton("Close", null));
+    }
+
+    private void showSubjectDetails(int index) {
+        if (index < 0 || index >= subjects.size()) { render(); return; }
+        currentSubjectIndex = index;
+        Subject subject = subjects.get(index);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(paper);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(20), dp(22), dp(20), dp(28));
+        scroll.addView(root);
+
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        Button back = smallButton("← Back");
+        top.addView(back);
+        top.addView(text("Subject details", 17, ink, true),
+            new LinearLayout.LayoutParams(0, -2, 1));
+        Button more = smallButton("⋮");
+        top.addView(more);
+        back.setOnClickListener(v -> render());
+        more.setOnClickListener(v -> showSubjectMenu(index));
+        root.addView(top);
+        gap(root, 20);
+
+        root.addView(text(subject.name, 25, ink, true));
+        gap(root, 5);
+        TextView status = text(subjectStatus(subject), 13, statusColor(subject), true);
+        root.addView(status);
+        gap(root, 16);
+
+        LinearLayout overview = card();
+        overview.addView(text("CURRENT ATTENDANCE", 11, muted, true));
+        gap(overview, 5);
+        overview.addView(text(String.format(Locale.getDefault(), "%.1f%%", subject.percent()), 36, ink, true));
+        ProgressBar progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(100);
+        progress.setProgress((int)Math.round(Math.max(0, Math.min(100, subject.percent()))));
+        LinearLayout.LayoutParams progressLp = new LinearLayout.LayoutParams(-1, dp(8));
+        progressLp.topMargin = dp(8);
+        overview.addView(progress, progressLp);
+        gap(overview, 12);
+        LinearLayout counts = new LinearLayout(this);
+        counts.setOrientation(LinearLayout.HORIZONTAL);
+        counts.addView(statColumn("Attended", String.valueOf(subject.attended)), new LinearLayout.LayoutParams(0, -2, 1));
+        counts.addView(statColumn("Held", String.valueOf(subject.held)), new LinearLayout.LayoutParams(0, -2, 1));
+        counts.addView(statColumn("Required", formatThreshold(subject.threshold) + "%"), new LinearLayout.LayoutParams(0, -2, 1));
+        overview.addView(counts);
+        root.addView(overview);
+
+        int weekly = weeklyPeriodsFor(subject);
+        if (weekly > 0) {
+            gap(root, 10);
+            root.addView(text("Weekly timetable: " + weekly + " periods", 12, muted, false));
+        }
+        gap(root, 22);
+        root.addView(text("Attendance actions", 18, ink, true));
+        gap(root, 10);
+        Button mark = smallButton("Mark a period");
+        root.addView(mark, new LinearLayout.LayoutParams(-1, dp(48)));
+        mark.setOnClickListener(v -> showMarkDialog(index));
+        gap(root, 8);
+        Button skip = smallButton("Can I skip?");
+        root.addView(skip, new LinearLayout.LayoutParams(-1, dp(48)));
+        skip.setOnClickListener(v -> showSkipDialog(index));
+        gap(root, 8);
+        Button ai = smallButton("AI attendance risk");
+        root.addView(ai, new LinearLayout.LayoutParams(-1, dp(48)));
+        ai.setOnClickListener(v -> showAiRiskDialog(index));
+
+        gap(root, 24);
+        LinearLayout historyHeader = new LinearLayout(this);
+        historyHeader.setGravity(Gravity.CENTER_VERTICAL);
+        historyHeader.addView(text("Recent activity", 18, ink, true), new LinearLayout.LayoutParams(0, -2, 1));
+        Button historyTools = smallButton("History tools");
+        historyHeader.addView(historyTools);
+        historyTools.setOnClickListener(v -> showSubjectHistoryTools(index));
+        root.addView(historyHeader);
+        int shown = 0;
+        for (int i = history.size() - 1; i >= 0 && shown < 5; i--) {
+            String entry = history.get(i);
+            if (entry.contains("• " + subject.name + " •") || entry.endsWith("for " + subject.name)) {
+                TextView item = text(entry, 12, muted, false);
+                item.setPadding(dp(12), dp(10), dp(12), dp(10));
+                item.setBackground(bg(Color.WHITE, 10));
+                LinearLayout.LayoutParams itemLp = new LinearLayout.LayoutParams(-1, -2);
+                itemLp.topMargin = dp(6);
+                root.addView(item, itemLp);
+                shown++;
+            }
+        }
+        if (shown == 0) {
+            gap(root, 6);
+            root.addView(emptyMessage("No attendance activity recorded for this subject yet."));
+        }
+        setContentView(scroll);
+    }
+
+    private LinearLayout statColumn(String label, String value) {
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.addView(text(label, 11, muted, false));
+        column.addView(text(value, 17, ink, true));
+        return column;
+    }
+
+    private String subjectStatus(Subject subject) {
+        if (subject.held == 0) return "No periods recorded yet";
+        if (subject.percent() + 1e-9 < subject.threshold) return "Below required attendance";
+        if (subject.percent() < subject.threshold + 5) return "Close to the requirement";
+        return "On track";
+    }
+
+    private int statusColor(Subject subject) {
+        if (subject.held > 0 && subject.percent() + 1e-9 < subject.threshold) return Color.rgb(190, 55, 55);
+        if (subject.held > 0 && subject.percent() < subject.threshold + 5) return accent;
+        return Color.rgb(22, 131, 74);
+    }
+
+    private void showSubjectMenu(int index) {
+        String[] options = {"Edit subject", "Reset attendance", "Delete subject", "View weekly timetable"};
+        showThemedDialog(new AlertDialog.Builder(this).setTitle("Manage subject")
+            .setItems(options, (dialog, which) -> {
+                if (which == 0) showEditSubject(index);
+                else if (which == 1) confirmResetSubject(index);
+                else if (which == 2) confirmDeleteSubject(index);
+                else showWeeklyTimetable();
+            }).setNegativeButton("Close", null));
+    }
+
+    private void showSubjectHistoryTools(int index) {
+        String subjectName = subjects.get(index).name;
+        ArrayList<String> entries = new ArrayList<>();
+        for (int i = history.size() - 1; i >= 0; i--) {
+            String entry = history.get(i);
+            if (entry.contains("• " + subjectName + " •") || entry.endsWith("for " + subjectName))
+                entries.add(entry);
+        }
+        String message = entries.isEmpty() ? "No history entries for this subject."
+            : android.text.TextUtils.join("\n\n", entries);
+        showThemedDialog(new AlertDialog.Builder(this).setTitle("History • " + subjectName)
+            .setMessage(message).setPositiveButton("Export report", (d, w) -> exportReport())
+            .setNegativeButton("Close", null).setNeutralButton("Undo last", (d, w) -> undoLastAttendance()));
+    }
 
     private void chooseTimetable() {
         Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -767,66 +891,37 @@ public class MainActivity extends Activity {
     }
 
     private void refreshContent() {
-        double total = 0; int count = 0;
-        for (Subject s : subjects) { total += s.percent(); count++; }
-        overall.setText(count == 0 ? "—" : String.format(Locale.getDefault(), "%.1f%%", total / count));
-        int attendedTotal = 0, heldTotal = 0;
-        for (Subject subject : subjects) { attendedTotal += subject.attended; heldTotal += subject.held; }
-        statsSummary.setText(subjects.size() + " subjects  •  " + attendedTotal + " periods attended  •  " +
-            (heldTotal - attendedTotal) + " periods missed");
-
-        subjectList.removeAllViews();
-        if (subjects.isEmpty()) subjectList.addView(emptyMessage("No subjects yet. Tap Add subject to create your first one."));
-        else {
-            ArrayList<Integer> visible = new ArrayList<>();
-            String query = searchField == null ? "" : searchField.getText().toString().trim().toLowerCase(Locale.getDefault());
-            for (int i = 0; i < subjects.size(); i++)
-                if (subjects.get(i).name.toLowerCase(Locale.getDefault()).contains(query)) visible.add(i);
-            if (sortLowestFirst) Collections.sort(visible, (a, b) ->
-                Double.compare(subjects.get(a).percent(), subjects.get(b).percent()));
-            if (visible.isEmpty()) subjectList.addView(emptyMessage("No subjects match your search."));
-            else for (int index : visible) addSubjectCard(index);
+        if (currentSubjectIndex >= 0) {
+            showSubjectDetails(currentSubjectIndex);
+            return;
         }
-
-        historyList.removeAllViews();
-        if (history.isEmpty()) {
-            historyList.addView(emptyMessage("Your class activity will appear here."));
-            historyActions.setVisibility(View.GONE);
-            historySelectionMode = false;
-            selectedHistoryIndices.clear();
-        } else {
-            historyActions.setVisibility(View.VISIBLE);
-            historySelectionLabel.setText(historySelectionMode
-                ? selectedHistoryIndices.size() + " selected"
-                : "Hold an entry to select it");
-            selectAllHistoryButton.setText(
-                selectedHistoryIndices.size() == history.size() ? "Deselect all" : "Select all");
-            deleteSelectedHistoryButton.setEnabled(!selectedHistoryIndices.isEmpty());
-            deleteSelectedHistoryButton.setAlpha(selectedHistoryIndices.isEmpty() ? 0.5f : 1.0f);
-            for (int i = history.size() - 1; i >= 0; i--) {
-                final int historyIndex = i;
-                boolean selected = selectedHistoryIndices.contains(i);
-                TextView item = text((selected ? "✓  " : "") + history.get(i), 12,
-                    selected ? ink : muted, selected);
-                item.setPadding(dp(12), dp(13), dp(12), dp(13));
-                item.setBackground(bg(selected ? Color.rgb(232, 239, 235) : Color.WHITE, 10));
-                item.setOnLongClickListener(v -> {
-                    if (!historySelectionMode) historySelectionMode = true;
-                    toggleHistorySelection(historyIndex);
-                    return true;
-                });
-                item.setOnClickListener(v -> {
-                    if (historySelectionMode) toggleHistorySelection(historyIndex);
-                    else {
-                        historySelectionMode = true;
-                        toggleHistorySelection(historyIndex);
-                    }
-                });
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-                lp.bottomMargin = dp(6);
-                historyList.addView(item, lp);
+        if (overall == null || statsSummary == null || subjectList == null) return;
+        double total = 0;
+        int attendedTotal = 0, heldTotal = 0;
+        for (Subject subject : subjects) {
+            total += subject.percent();
+            attendedTotal += subject.attended;
+            heldTotal += subject.held;
+        }
+        overall.setText(subjects.isEmpty() ? "—" :
+            String.format(Locale.getDefault(), "%.1f%%", total / subjects.size()));
+        statsSummary.setText(subjects.size() + " subjects\n" + attendedTotal + " attended • " +
+            (heldTotal - attendedTotal) + " missed");
+        subjectList.removeAllViews();
+        if (subjects.isEmpty()) {
+            subjectList.addView(emptyMessage("No subjects yet. Tap + Add to create your first subject or use More to import your timetable."));
+            return;
+        }
+        String query = searchField == null ? "" :
+            searchField.getText().toString().trim().toLowerCase(Locale.getDefault());
+        int visible = 0;
+        for (int i = 0; i < subjects.size(); i++) {
+            if (subjects.get(i).name.toLowerCase(Locale.getDefault()).contains(query)) {
+                addSubjectCard(i);
+                visible++;
             }
         }
+        if (visible == 0) subjectList.addView(emptyMessage("No subjects match your search."));
     }
 
     private void toggleHistorySelection(int index) {
@@ -893,68 +988,33 @@ public class MainActivity extends Activity {
     }
 
     private void addSubjectCard(int index) {
-        Subject s = subjects.get(index);
-        LinearLayout c = card();
-        c.addView(text(s.name, 17, ink, true));
-        gap(c, 5);
-        c.addView(text(String.format(Locale.getDefault(), "%d / %d periods attended  •  %.1f%%", s.attended, s.held, s.percent()), 13, muted, false));
-        int weeklyPeriods = weeklyPeriodsFor(s);
-        if (weeklyPeriods > 0) {
-            String creditLabel = s.name.endsWith("(Lab)") ? "Estimated credit hours: " + formatCreditHours(weeklyPeriods / 3.0)
-                : (s.name.endsWith("(Theory)") ? "Estimated credit hours: " + formatCreditHours(weeklyPeriods)
-                : "Credit hours: class type not identified");
-            c.addView(text("Weekly timetable: " + weeklyPeriods + " periods  •  " + creditLabel, 12, muted, false));
-        }
+        Subject subject = subjects.get(index);
+        LinearLayout item = card();
+        item.setPadding(dp(15), dp(14), dp(15), dp(14));
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        labels.addView(text(subject.name, 16, ink, true));
+        gap(labels, 4);
+        labels.addView(text(String.format(Locale.getDefault(), "%.1f%% attendance • %d/%d attended",
+            subject.percent(), subject.attended, subject.held), 12, muted, false));
+        row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView percent = text(String.format(Locale.getDefault(), "%.1f%%", subject.percent()), 15,
+            statusColor(subject), true);
+        row.addView(percent);
+        row.addView(text("  ›", 23, muted, false));
+        item.addView(row);
         ProgressBar progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100);
-        progress.setProgress((int)Math.round(Math.min(100, Math.max(0, s.percent()))));
-        LinearLayout.LayoutParams progressLp = new LinearLayout.LayoutParams(-1, dp(8));
-        progressLp.topMargin = dp(9); c.addView(progress, progressLp);
-        gap(c, 5);
-        int projectedRemaining = remainingScheduledPeriods(s);
-        int displayedSafeSkips = projectedRemaining >= 0
-            ? maximumSemesterSkips(s, s.threshold, projectedRemaining)
-            : safeSkips(s, s.threshold);
-        c.addView(text((projectedRemaining >= 0 ? "Potential semester skips: " : "Safe skips from recorded periods: ") + displayedSafeSkips, 12, accent, true));
-        gap(c, 4);
-        String status = s.held == 0 ? "No classes recorded yet" :
-            (s.percent() + 1e-9 < s.threshold ? "Below requirement" :
-            (s.percent() < s.threshold + 5 ? "At risk" : "On track"));
-        int statusColor = status.equals("Below requirement") ? Color.rgb(190, 55, 55) :
-            (status.equals("At risk") ? accent : Color.rgb(22, 131, 74));        c.addView(text("Status: " + status + "  •  Required: " + formatThreshold(s.threshold) + "%", 12, statusColor, true));
-        gap(c, 12);
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        Button mark = smallButton("Mark a period");
-        Button skip = smallButton("Can I skip?");
-        actions.addView(mark, new LinearLayout.LayoutParams(0, dp(44), 1));
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, dp(44), 1);
-        sp.leftMargin = dp(8); actions.addView(skip, sp);
-        c.addView(actions);
-        Button aiRisk = smallButton("Check AI attendance risk");
-        LinearLayout.LayoutParams aiRiskLp = new LinearLayout.LayoutParams(-1, dp(42));
-        aiRiskLp.topMargin = dp(7);
-        c.addView(aiRisk, aiRiskLp);
-        LinearLayout manage = new LinearLayout(this);
-        manage.setOrientation(LinearLayout.HORIZONTAL);
-        Button edit = smallButton("Edit subject");
-        Button reset = smallButton("Reset");
-        Button delete = smallButton("Delete");
-        LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(0, dp(42), 1);
-        mp.topMargin = dp(7); manage.addView(edit, mp);
-        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(0, dp(42), 1);
-        rp.leftMargin = dp(6); rp.topMargin = dp(7); manage.addView(reset, rp);
-        LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(0, dp(42), 1);
-        dp.leftMargin = dp(6); dp.topMargin = dp(7); manage.addView(delete, dp);
-        c.addView(manage);
-        mark.setOnClickListener(v -> showMarkDialog(index));
-        skip.setOnClickListener(v -> showSkipDialog(index));
-        aiRisk.setOnClickListener(v -> showAiRiskDialog(index));
-        edit.setOnClickListener(v -> showEditSubject(index));
-        reset.setOnClickListener(v -> confirmResetSubject(index));
-        delete.setOnClickListener(v -> confirmDeleteSubject(index));
-        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
-        cp.bottomMargin = dp(10); subjectList.addView(c, cp);
+        progress.setProgress((int)Math.round(Math.max(0, Math.min(100, subject.percent()))));
+        LinearLayout.LayoutParams progressLp = new LinearLayout.LayoutParams(-1, dp(6));
+        progressLp.topMargin = dp(10);
+        item.addView(progress, progressLp);
+        item.setOnClickListener(v -> showSubjectDetails(index));
+        LinearLayout.LayoutParams itemLp = new LinearLayout.LayoutParams(-1, -2);
+        itemLp.bottomMargin = dp(9);
+        subjectList.addView(item, itemLp);
     }
 
     private void showAddSubject() {
