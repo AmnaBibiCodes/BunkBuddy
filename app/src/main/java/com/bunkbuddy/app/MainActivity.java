@@ -689,6 +689,13 @@ public class MainActivity extends Activity {
         Button photoButton = smallButton("Change profile picture");
         profileCard.addView(photoButton);
         photoButton.setOnClickListener(v -> chooseProfilePicture());
+        if (hasSavedPhoto) {
+            gap(profileCard, 8);
+            Button removePhotoButton = smallButton("Remove profile picture");
+            removePhotoButton.setTextColor(Color.rgb(190, 55, 55));
+            profileCard.addView(removePhotoButton);
+            removePhotoButton.setOnClickListener(v -> confirmRemoveProfilePicture());
+        }
         root.addView(profileCard);
 
         gap(root, 20);
@@ -735,6 +742,18 @@ public class MainActivity extends Activity {
         root.addView(delete, new LinearLayout.LayoutParams(-1, dp(48)));
         delete.setOnClickListener(v -> confirmDeleteAccount());
         setContentView(scroll);
+    }
+
+    private void confirmRemoveProfilePicture() {
+        showThemedDialog(new AlertDialog.Builder(this)
+            .setTitle("Remove profile picture?")
+            .setMessage("Your profile picture will be removed and the default profile icon will be shown.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Remove", (dialog, which) -> {
+                prefs.edit().remove("profile_photo_uri").apply();
+                render();
+                showMessage("Profile picture removed.");
+            }));
     }
 
     private void chooseProfilePicture() {
