@@ -46,8 +46,11 @@ import org.json.JSONObject;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
 import java.security.MessageDigest;
 import java.nio.charset.StandardCharsets;
 import java.io.ByteArrayOutputStream;
@@ -527,6 +530,11 @@ public class MainActivity extends Activity {
         viewTimetableLp.topMargin = dp(8);
         page.addView(viewTimetable, viewTimetableLp);
         viewTimetable.setOnClickListener(v -> showWeeklyTimetable());
+        Button semesterSettings = smallButton("Semester dates & holidays");
+        LinearLayout.LayoutParams semesterSettingsLp = new LinearLayout.LayoutParams(-1, dp(42));
+        semesterSettingsLp.topMargin = dp(8);
+        page.addView(semesterSettings, semesterSettingsLp);
+        semesterSettings.setOnClickListener(v -> showSemesterSetupDialog());
 
         LinearLayout hero = card();
         hero.setBackground(bg(ink, 20));
@@ -683,13 +691,22 @@ public class MainActivity extends Activity {
         ArrayList<String> extracted = XlsxTimetableReader.subjectsFor(sheet, section);
         ArrayList<XlsxTimetableReader.TimetableSlot> extractedSlots = XlsxTimetableReader.timetableFor(sheet, section);
         String preview = XlsxTimetableReader.previewFor(sheet, section);
+        int theoryPeriods = 0, labPeriods = 0;
+        for (XlsxTimetableReader.TimetableSlot slot : extractedSlots) {
+            if (slot.subject.endsWith("(Lab)")) labPeriods++;
+            else if (slot.subject.endsWith("(Theory)")) theoryPeriods++;
+        }
+        double detectedCreditHours = theoryPeriods + labPeriods / 3.0;
         if (extracted.isEmpty() || extractedSlots.isEmpty()) {
             showMessage("No subjects could be extracted for " + section + ". Try another section.");
             return;
         }
         showThemedDialog(new AlertDialog.Builder(this).setTitle("Preview • " + section)
             .setMessage("Worksheet: " + sheet.name + "\nDetected subjects: " + extracted.size() + "\nClass periods: " + extractedSlots.size() + "\n\n" + preview +
-                "\nThis preview is extracted from the selected Excel file. Check it before importing.")
+                "\nWeekly periods: " + extractedSlots.size() +
+                "\nDetected theory periods: " + theoryPeriods + " • Lab periods: " + labPeriods +
+                "\nEstimated credit hours: " + formatCreditHours(detectedCreditHours) +
+                "\n\nCredit-hour estimate: 1 per theory period and 1 per 3 lab periods. Check it before importing.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Import subjects", (dialog, which) -> {
                 int added = 0;
@@ -707,7 +724,8 @@ public class MainActivity extends Activity {
                 prefs.edit().putString("timetable_section", section).putString("timetable_sheet", sheet.name).apply();
                 saveData();
                 refreshContent();
-                showMessage("Import complete. Added " + added + " new subjects. Existing subjects and attendance totals were kept unchanged. Review the subject list before recording attendance.");
+                showSemesterSetupDialog();
+                showMessage("Import complete. Added " + added + " new subjects. Credit hours are estimated from the timetable; attendance will continue to count each individual period.");
             }));
     }
 
@@ -881,13 +899,24 @@ public class MainActivity extends Activity {
         c.addView(text(s.name, 17, ink, true));
         gap(c, 5);
         c.addView(text(String.format(Locale.getDefault(), "%d attended / %d held  •  %.1f%%", s.attended, s.held, s.percent()), 13, muted, false));
+        int weeklyPeriods = weeklyPeriodsFor(s);
+        if (weeklyPeriods > 0) {
+            String creditLabel = s.name.endsWith("(Lab)") ? "Estimated credit hours: " + formatCreditHours(weeklyPeriods / 3.0)
+                : (s.name.endsWith("(Theory)") ? "Estimated credit hours: " + formatCreditHours(weeklyPeriods)
+                : "Credit hours: class type not identified");
+            c.addView(text("Weekly timetable: " + weeklyPeriods + " periods  •  " + creditLabel, 12, muted, false));
+        }
         ProgressBar progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100);
         progress.setProgress((int)Math.round(Math.min(100, Math.max(0, s.percent()))));
         LinearLayout.LayoutParams progressLp = new LinearLayout.LayoutParams(-1, dp(8));
         progressLp.topMargin = dp(9); c.addView(progress, progressLp);
         gap(c, 5);
-        c.addView(text("Safe skips at " + formatThreshold(s.threshold) + "%: " + safeSkips(s, s.threshold), 12, accent, true));
+        int projectedRemaining = remainingScheduledPeriods(s);
+        int displayedSafeSkips = projectedRemaining >= 0
+            ? maximumSemesterSkips(s, s.threshold, projectedRemaining)
+            : safeSkips(s, s.threshold);
+        c.addView(text((projectedRemaining >= 0 ? "Potential semester skips: " : "Safe skips from recorded periods: ") + displayedSafeSkips, 12, accent, true));
         gap(c, 4);
         String status = s.held == 0 ? "No classes recorded yet" :
             (s.percent() + 1e-9 < s.threshold ? "Below requirement" :
@@ -1218,17 +1247,161 @@ public class MainActivity extends Activity {
         form.addView(threshold);
         showThemedDialog(new AlertDialog.Builder(this).setTitle("Can I skip " + s.name + "?").setView(form)
             .setNegativeButton("Close", null)
+            .setNeutralButton("Semester settings", (d, w) -> showSemesterSetupDialog())
             .setPositiveButton("Calculate", (d, w) -> {
                 try {
                     double required = Double.parseDouble(threshold.getText().toString().trim());
                     if (required <= 0 || required > 100 || s.held < 0) throw new Exception();
-                    double after = 100.0 * s.attended / (s.held + 1.0);
-                    String message = after + 1e-9 >= required
-                        ? String.format(Locale.getDefault(), "If you miss one more class, your attendance will be %.1f%%. You will remain at or above %.1f%%.", after, required)
-                        : String.format(Locale.getDefault(), "If you miss one more class, your attendance will fall to %.1f%%, below the %.1f%% requirement.", after, required);
+                    s.threshold = required;
+                    saveData();
+                    int remaining = remainingScheduledPeriods(s);
+                    if (remaining < 0) {
+                        showMessage("Set a future semester end date and import a weekly timetable to get a semester-aware skip calculation.");
+                        return;
+                    }
+                    if (remaining == 0) {
+                        showMessage("No future periods were found for this subject before the semester end date. Check your semester date and holiday exclusions.");
+                        return;
+                    }
+                    double projectedIfAttendAll = 100.0 * (s.attended + remaining) / (s.held + remaining);
+                    int maxSkips = maximumSemesterSkips(s, required, remaining);
+                    double projectedIfSkipOne = 100.0 * (s.attended + remaining - 1) / (s.held + remaining);
+                    String decision = maxSkips >= 1
+                        ? "You can potentially miss 1 more period and still meet your requirement."
+                        : "You should not miss another period if you want to meet your requirement.";
+                    String message = String.format(Locale.getDefault(),
+                        "Current attendance: %.1f%%\nRequired attendance: %.1f%%\nRemaining scheduled periods: %d\n\nProjected attendance if you attend every remaining period: %.1f%%\nProjected attendance if you miss one period and attend the rest: %.1f%%\n\nMaximum additional periods you can potentially miss: %d\n\n%s\n\nThis is an estimate based on your timetable and saved holiday exclusions. Only manually recorded classes change your actual attendance.",
+                        s.percent(), required, remaining, projectedIfAttendAll, projectedIfSkipOne, maxSkips, decision);
                     showMessage(message);
                 } catch (Exception ex) { showMessage("Enter a valid requirement between 1 and 100."); }
             }));
+    }
+
+    private void showSemesterSetupDialog() {
+        EditText endDate = dialogField("DD/MM/YYYY", InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_DATE);
+        String savedEnd = prefs.getString("semester_end_date", "");
+        if (!savedEnd.isEmpty()) {
+            try {
+                Date date = new SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(savedEnd);
+                endDate.setText(new SimpleDateFormat("dd/MM/yyyy", Locale.US).format(date));
+            } catch (Exception ignored) { }
+        }
+        EditText exclusions = dialogField("DD/MM/YYYY, DD/MM/YYYY", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        exclusions.setSingleLine(false);
+        exclusions.setMinLines(2);
+        exclusions.setText(prefs.getString("semester_excluded_dates_display", ""));
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(8), dp(20), 0);
+        form.addView(text("Expected semester end date", 13, ink, true));
+        gap(form, 5);
+        form.addView(endDate);
+        gap(form, 12);
+        form.addView(text("Holidays / cancelled days to exclude (optional)", 13, ink, true));
+        gap(form, 5);
+        form.addView(exclusions);
+        gap(form, 6);
+        form.addView(text("Enter dates as DD/MM/YYYY, separated by commas or new lines.", 12, muted, false));
+        showThemedDialog(new AlertDialog.Builder(this).setTitle("Semester planning")
+            .setView(form).setNegativeButton("Cancel", null)
+            .setPositiveButton("Save", (d, w) -> {
+                try {
+                    Date end = parseStudentDate(endDate.getText().toString().trim());
+                    Calendar today = Calendar.getInstance();
+                    Calendar endCalendar = Calendar.getInstance();
+                    endCalendar.setTime(end);
+                    clearTime(today);
+                    clearTime(endCalendar);
+                    if (!endCalendar.after(today)) throw new IllegalArgumentException("The semester end date must be in the future.");
+                    ArrayList<String> excluded = new ArrayList<>();
+                    String raw = exclusions.getText().toString().trim();
+                    if (!raw.isEmpty()) {
+                        String[] parts = raw.split("[,\\n;]+");
+                        for (String part : parts) {
+                            if (part.trim().isEmpty()) continue;
+                            excluded.add(new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(parseStudentDate(part.trim())));
+                        }
+                    }
+                    String canonicalEnd = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(end);
+                    prefs.edit().putString("semester_end_date", canonicalEnd)
+                        .putString("semester_excluded_dates", android.text.TextUtils.join(",", excluded))
+                        .putString("semester_excluded_dates_display", raw).apply();
+                    showMessage("Semester dates saved. Can I Skip? will estimate remaining periods from your timetable, excluding these dates.");
+                } catch (Exception ex) {
+                    showMessage(ex.getMessage() == null ? "Enter a valid semester end date and holiday dates in DD/MM/YYYY format." : ex.getMessage());
+                }
+            })
+            .setNeutralButton("Clear dates", (d, w) -> prefs.edit()
+                .remove("semester_end_date").remove("semester_excluded_dates")
+                .remove("semester_excluded_dates_display").apply()));
+    }
+
+    private Date parseStudentDate(String value) throws Exception {
+        SimpleDateFormat parser = new SimpleDateFormat("dd/MM/yyyy", Locale.US);
+        parser.setLenient(false);
+        Date parsed = parser.parse(value);
+        if (parsed == null) throw new IllegalArgumentException("Use DD/MM/YYYY for dates.");
+        return parsed;
+    }
+
+    private void clearTime(Calendar calendar) {
+        calendar.set(Calendar.HOUR_OF_DAY, 0);
+        calendar.set(Calendar.MINUTE, 0);
+        calendar.set(Calendar.SECOND, 0);
+        calendar.set(Calendar.MILLISECOND, 0);
+    }
+
+    private int weeklyPeriodsFor(Subject subject) {
+        int count = 0;
+        for (XlsxTimetableReader.TimetableSlot slot : timetableSlots)
+            if (slot.subject.equalsIgnoreCase(subject.name)) count++;
+        return count;
+    }
+
+    private String formatCreditHours(double value) {
+        return Math.abs(value - Math.rint(value)) < 0.0001
+            ? String.valueOf((int)Math.round(value))
+            : String.format(Locale.getDefault(), "%.2f", value);
+    }
+
+    private int remainingScheduledPeriods(Subject subject) {
+        String savedEnd = prefs.getString("semester_end_date", "");
+        if (savedEnd.isEmpty() || timetableSlots.isEmpty()) return -1;
+        try {
+            Calendar start = Calendar.getInstance();
+            clearTime(start);
+            start.add(Calendar.DAY_OF_YEAR, 1);
+            Calendar end = Calendar.getInstance();
+            end.setTime(new SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(savedEnd));
+            clearTime(end);
+            if (end.before(start)) return 0;
+            Set<String> excluded = new HashSet<>();
+            String savedExcluded = prefs.getString("semester_excluded_dates", "");
+            if (!savedExcluded.isEmpty())
+                Collections.addAll(excluded, savedExcluded.split(","));
+            SimpleDateFormat keyFormat = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+            SimpleDateFormat dayFormat = new SimpleDateFormat("EEE", Locale.US);
+            int count = 0;
+            Calendar cursor = (Calendar) start.clone();
+            while (!cursor.after(end)) {
+                String key = keyFormat.format(cursor.getTime());
+                if (!excluded.contains(key)) {
+                    String day = dayFormat.format(cursor.getTime());
+                    for (XlsxTimetableReader.TimetableSlot slot : timetableSlots)
+                        if (slot.subject.equalsIgnoreCase(subject.name)
+                            && slot.day.toLowerCase(Locale.ROOT).startsWith(day.toLowerCase(Locale.ROOT)))
+                            count++;
+                }
+                cursor.add(Calendar.DAY_OF_YEAR, 1);
+            }
+            return count;
+        } catch (Exception ex) { return -1; }
+    }
+
+    private int maximumSemesterSkips(Subject subject, double required, int remaining) {
+        double allowed = subject.attended + remaining
+            - (required / 100.0) * (subject.held + remaining);
+        return Math.max(0, Math.min(remaining, (int)Math.floor(allowed + 1e-9)));
     }
 
     private void exportReport() {
