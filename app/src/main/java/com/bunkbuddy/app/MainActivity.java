@@ -1139,7 +1139,9 @@ public class MainActivity extends Activity {
                 String removed = s.name;
                 subjects.remove(index);
                 addHistory("Deleted subject: " + removed);
-                saveData(); refreshContent();
+                currentSubjectIndex = -1;
+                saveData();
+                render();
             }));
     }
 
