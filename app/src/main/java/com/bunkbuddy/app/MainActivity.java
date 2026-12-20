@@ -1251,11 +1251,16 @@ public class MainActivity extends Activity {
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(20), dp(8), dp(20), 0);
         form.addView(text(
-            "The model uses your attendance totals, required percentage, recent attendance history, and your estimate of remaining classes.",
+            "The model considers your attended and missed periods, required attendance, recent absences, and remaining periods.",
             13, muted, false
         ));
         gap(form, 12);
         form.addView(text("Estimated periods remaining (5–60)", 13, ink, true));
+        gap(form, 4);
+        form.addView(text(
+            "The model was trained for estimates in this range. Values outside it may give unreliable results.",
+            11, muted, false
+        ));
         gap(form, 5);
         form.addView(remainingField);
 
@@ -1303,15 +1308,15 @@ public class MainActivity extends Activity {
             float probability = Math.max(0.0f, Math.min(1.0f, output[0][0]));
             String riskLabel = probability >= 0.5f ? "Higher risk" : "Lower risk";
             String historyNote = recentSamples > 0
-                ? "Recent absence rate: " + String.format(Locale.getDefault(), "%.1f%%", recentAbsenceRate * 100.0)
-                    + " (latest " + recentSamples + " recorded classes)."
-                : "No individual period entries were found, so the overall absence rate was used instead.";
+                ? "Recent absences: " + String.format(Locale.getDefault(), "%.1f%%", recentAbsenceRate * 100.0)
+                    + " (last " + recentSamples + " recorded periods)."
+                : "Recent absence history is unavailable; the overall absence rate was used.";
             String message = String.format(
                 Locale.getDefault(),
-                "%s\nEstimated risk score: %.1f%%\n\n",
-                riskLabel, probability * 100.0f
+                "Risk level: %s\nEstimated chance of finishing below %.1f%% attendance: %.1f%%\n\n",
+                riskLabel, subject.threshold, probability * 100.0f
             ) + historyNote
-                + "\n\nThis is an experimental model trained on synthetic attendance data. It is a prototype estimate, not a verified prediction of your real-world result.";
+                + "\n\nPrototype estimate only; it has not been validated on real student records.";
             showMessage(message);
         } catch (Exception ex) {
             showMessage("The AI model could not run. Check that bunkbuddy_attendance_risk.tflite is in app/src/main/assets. Details: "
@@ -1384,12 +1389,9 @@ public class MainActivity extends Activity {
                     double projectedIfAttendAll = 100.0 * (s.attended + remaining) / (s.held + remaining);
                     int maxSkips = maximumSemesterSkips(s, required, remaining);
                     double projectedIfSkipOne = 100.0 * (s.attended + remaining - 1) / (s.held + remaining);
-                    String decision = maxSkips >= 1
-                        ? "You can potentially miss 1 more period and still meet your requirement."
-                        : "You should not miss another period if you want to meet your requirement.";
                     String message = String.format(Locale.getDefault(),
-                        "Current attendance: %.1f%%\nRequired attendance: %.1f%%\nRemaining scheduled periods: %d\n\nProjected attendance if you attend every remaining period: %.1f%%\nProjected attendance if you miss one period and attend the rest: %.1f%%\n\nMaximum additional periods you can potentially miss: %d\n\n%s\n\nThis is an estimate based on your timetable and saved holiday exclusions. Only manually recorded classes change your actual attendance.",
-                        s.percent(), required, remaining, projectedIfAttendAll, projectedIfSkipOne, maxSkips, decision);
+                        "Current: %.1f%%\nRequired: %.1f%%\nPeriods left: %d\n\nAttend all: %.1f%%\nMiss one: %.1f%%\n\nSafe skips: %d\n\nThis is an estimate based on your timetable and saved holiday exclusions. Only manually recorded classes change your actual attendance.",
+                        s.percent(), required, remaining, projectedIfAttendAll, projectedIfSkipOne, maxSkips);
                     showMessage(message);
                 } catch (Exception ex) { showMessage("Enter a valid requirement between 1 and 100."); }
             }));
