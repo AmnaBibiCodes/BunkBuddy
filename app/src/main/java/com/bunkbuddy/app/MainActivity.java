@@ -517,12 +517,21 @@ public class MainActivity extends Activity {
         LinearLayout topBar = new LinearLayout(this);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
         topBar.addView(text("BunkBuddy", 29, ink, true), new LinearLayout.LayoutParams(0, -2, 1));
-        Button more = smallButton("More");
-        topBar.addView(more);
-        more.setOnClickListener(v -> showHomeMenu());
+        TextView profile = text("👤", 21, ink, true);
+        profile.setGravity(Gravity.CENTER);
+        profile.setBackground(bg(Color.WHITE, 50));
+        profile.setElevation(dp(2));
+        topBar.addView(profile, new LinearLayout.LayoutParams(dp(46), dp(46)));
+        profile.setOnClickListener(v -> showProfileMenu());
         page.addView(topBar);
         gap(page, 3);
         page.addView(text("Your subjects at a glance", 14, muted, false));
+
+        Button tools = smallButton("☰   Timetable & attendance tools");
+        LinearLayout.LayoutParams toolsLp = new LinearLayout.LayoutParams(-1, dp(48));
+        toolsLp.topMargin = dp(14);
+        page.addView(tools, toolsLp);
+        tools.setOnClickListener(v -> showHomeMenu());
 
         LinearLayout summary = card();
         summary.setPadding(dp(15), dp(13), dp(15), dp(13));
@@ -577,8 +586,8 @@ public class MainActivity extends Activity {
 
     private void showHomeMenu() {
         String[] options = {"Upload Excel timetable", "View weekly timetable",
-            "Semester dates & holidays", "Export attendance report", "Undo last attendance", "Log out"};
-        showThemedDialog(new AlertDialog.Builder(this).setTitle("BunkBuddy")
+            "Semester dates & holidays", "Export attendance report", "Undo last attendance"};
+        showThemedDialog(new AlertDialog.Builder(this).setTitle("Timetable & attendance")
             .setItems(options, (dialog, which) -> {
                 switch (which) {
                     case 0: chooseTimetable(); break;
@@ -586,9 +595,101 @@ public class MainActivity extends Activity {
                     case 2: showSemesterSetupDialog(); break;
                     case 3: exportReport(); break;
                     case 4: undoLastAttendance(); break;
-                    case 5: logout(); break;
                 }
             }).setNegativeButton("Close", null));
+    }
+
+    private void showProfileMenu() {
+        String[] options = {"Account", "Profile settings", "Delete account", "Log out"};
+        showThemedDialog(new AlertDialog.Builder(this).setTitle("My profile")
+            .setItems(options, (dialog, which) -> {
+                switch (which) {
+                    case 0: showAccountDetails(); break;
+                    case 1: showProfileSettings(); break;
+                    case 2: confirmDeleteAccount(); break;
+                    case 3:
+                        showThemedDialog(new AlertDialog.Builder(this)
+                            .setTitle("Log out")
+                            .setMessage("Are you sure you want to log out of BunkBuddy?")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Log out", (d, w) -> logout()));
+                        break;
+                }
+            }).setNegativeButton("Close", null));
+    }
+
+    private void showAccountDetails() {
+        FirebaseUser user = firebaseAuth.getCurrentUser();
+        if (user == null) {
+            showMessage("No signed-in account was found.");
+            return;
+        }
+        String email = user.getEmail() == null ? "Not available" : user.getEmail();
+        String provider = user.getProviderData().size() > 1
+            ? user.getProviderData().get(1).getProviderId() : "Email / password";
+        String name = user.getDisplayName() == null || user.getDisplayName().trim().isEmpty()
+            ? "Not set" : user.getDisplayName();
+        showThemedDialog(new AlertDialog.Builder(this)
+            .setTitle("Account details")
+            .setMessage("Name: " + name + "\\nEmail: " + email + "\\nSign-in method: " + provider)
+            .setPositiveButton("OK", null));
+    }
+
+    private void showProfileSettings() {
+        FirebaseUser user = firebaseAuth.getCurrentUser();
+        if (user == null) {
+            showMessage("No signed-in account was found.");
+            return;
+        }
+        EditText name = dialogField("Your name", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        name.setText(user.getDisplayName() == null ? "" : user.getDisplayName());
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(8), dp(20), 0);
+        form.addView(text("Display name", 13, ink, true));
+        gap(form, 6);
+        form.addView(name);
+        showThemedDialog(new AlertDialog.Builder(this).setTitle("Profile settings")
+            .setView(form).setNegativeButton("Cancel", null)
+            .setPositiveButton("Save", (dialog, which) -> {
+                String displayName = name.getText().toString().trim();
+                com.google.firebase.auth.UserProfileChangeRequest update =
+                    new com.google.firebase.auth.UserProfileChangeRequest.Builder()
+                        .setDisplayName(displayName.isEmpty() ? null : displayName).build();
+                user.updateProfile(update).addOnCompleteListener(this, task -> {
+                    if (task.isSuccessful()) showMessage("Profile settings updated.");
+                    else showMessage("Couldn't update your profile. Please try again.");
+                });
+            }));
+    }
+
+    private void confirmDeleteAccount() {
+        showThemedDialog(new AlertDialog.Builder(this)
+            .setTitle("Delete account?")
+            .setMessage("This permanently deletes your BunkBuddy sign-in account and clears the attendance data stored on this device. This cannot be undone.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Delete account", (dialog, which) -> deleteCurrentAccount()));
+    }
+
+    private void deleteCurrentAccount() {
+        FirebaseUser user = firebaseAuth.getCurrentUser();
+        if (user == null) {
+            showMessage("No signed-in account was found.");
+            return;
+        }
+        user.delete().addOnCompleteListener(this, task -> {
+            if (!task.isSuccessful()) {
+                showMessage("Account deletion failed. For security, Firebase may require you to log in again before deleting your account. Please log out, log in, and try again.");
+                return;
+            }
+            prefs.edit().clear().apply();
+            subjects.clear();
+            history.clear();
+            timetableSlots.clear();
+            firebaseAuth.signOut();
+            showAuthScreen(false);
+            showMessage("Your BunkBuddy account and this device's saved app data have been deleted.");
+        });
     }
 
     private void showSubjectDetails(int index) {
