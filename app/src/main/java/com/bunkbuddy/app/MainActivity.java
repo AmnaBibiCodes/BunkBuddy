@@ -605,9 +605,14 @@ public class MainActivity extends Activity {
 
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView back = text("← Back", 14, accent, true);
+        TextView back = new TextView(this);
+        back.setText("‹ Back");
+        back.setTextSize(14);
+        back.setTextColor(accent);
+        back.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         back.setGravity(Gravity.CENTER_VERTICAL);
         back.setPadding(0, dp(4), dp(10), dp(4));
+        back.setBackgroundColor(Color.TRANSPARENT);
         top.addView(back);
         top.addView(text("Subject details", 17, ink, true),
             new LinearLayout.LayoutParams(0, -2, 1));
