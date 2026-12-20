@@ -88,6 +88,7 @@ public class MainActivity extends Activity {
     private Button deleteSelectedHistoryButton;
     private static final int PICK_TIMETABLE = 4107;
     private static final int CREATE_ATTENDANCE_XLSX = 4108;
+    private static final int PICK_PROFILE_IMAGE = 4109;
     private XlsxTimetableReader.Workbook importedWorkbook;
     private Interpreter riskInterpreter;
 
@@ -600,67 +601,116 @@ public class MainActivity extends Activity {
     }
 
     private void showProfileMenu() {
-        String[] options = {"Account", "Profile settings", "Delete account", "Log out"};
+        String[] options = {"Account settings", "Log out"};
         showThemedDialog(new AlertDialog.Builder(this).setTitle("My profile")
             .setItems(options, (dialog, which) -> {
-                switch (which) {
-                    case 0: showAccountDetails(); break;
-                    case 1: showProfileSettings(); break;
-                    case 2: confirmDeleteAccount(); break;
-                    case 3:
-                        showThemedDialog(new AlertDialog.Builder(this)
-                            .setTitle("Log out")
-                            .setMessage("Are you sure you want to log out of BunkBuddy?")
-                            .setNegativeButton("Cancel", null)
-                            .setPositiveButton("Log out", (d, w) -> logout()));
-                        break;
-                }
+                if (which == 0) showAccountPage();
+                else showThemedDialog(new AlertDialog.Builder(this)
+                    .setTitle("Log out")
+                    .setMessage("Are you sure you want to log out of BunkBuddy?")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Log out", (d, w) -> logout()));
             }).setNegativeButton("Close", null));
     }
 
-    private void showAccountDetails() {
+    private void showAccountPage() {
         FirebaseUser user = firebaseAuth.getCurrentUser();
         if (user == null) {
             showMessage("No signed-in account was found.");
             return;
         }
-        String email = user.getEmail() == null ? "Not available" : user.getEmail();
-        String provider = user.getProviderData().size() > 1
-            ? user.getProviderData().get(1).getProviderId() : "Email / password";
-        String name = user.getDisplayName() == null || user.getDisplayName().trim().isEmpty()
-            ? "Not set" : user.getDisplayName();
-        showThemedDialog(new AlertDialog.Builder(this)
-            .setTitle("Account details")
-            .setMessage("Name: " + name + "\\nEmail: " + email + "\\nSign-in method: " + provider)
-            .setPositiveButton("OK", null));
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(paper);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(20), dp(22), dp(20), dp(28));
+        scroll.addView(root);
+
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView back = text("‹ Back", 15, accent, true);
+        back.setPadding(0, dp(6), dp(16), dp(6));
+        top.addView(back);
+        top.addView(text("Account settings", 20, ink, true));
+        back.setOnClickListener(v -> render());
+        root.addView(top);
+
+        gap(root, 24);
+        LinearLayout profileCard = card();
+        profileCard.setGravity(Gravity.CENTER_HORIZONTAL);
+        ImageView avatar = new ImageView(this);
+        avatar.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        avatar.setBackground(bg(Color.rgb(229, 235, 231), 60));
+        avatar.setClipToOutline(true);
+        String savedPhoto = prefs.getString("profile_photo_uri", "");
+        if (!savedPhoto.isEmpty()) {
+            try { avatar.setImageURI(Uri.parse(savedPhoto)); } catch (Exception ignored) { }
+        }
+        if (avatar.getDrawable() == null) {
+            TextView initials = text("👤", 38, ink, true);
+            initials.setGravity(Gravity.CENTER);
+            initials.setBackground(bg(Color.rgb(229, 235, 231), 60));
+            profileCard.addView(initials, new LinearLayout.LayoutParams(dp(112), dp(112)));
+        } else {
+            profileCard.addView(avatar, new LinearLayout.LayoutParams(dp(112), dp(112)));
+        }
+        gap(profileCard, 10);
+        Button photoButton = smallButton("Change profile picture");
+        profileCard.addView(photoButton);
+        photoButton.setOnClickListener(v -> chooseProfilePicture());
+        root.addView(profileCard);
+
+        gap(root, 20);
+        LinearLayout details = card();
+        details.addView(text("NAME", 11, muted, true));
+        gap(details, 6);
+        EditText name = dialogField("Enter your name", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        name.setText(user.getDisplayName() == null ? "" : user.getDisplayName());
+        details.addView(name);
+        gap(details, 18);
+        details.addView(text("EMAIL", 11, muted, true));
+        gap(details, 6);
+        details.addView(text(user.getEmail() == null ? "Not available" : user.getEmail(), 15, ink, false));
+        gap(details, 18);
+        Button save = smallButton("Save name");
+        details.addView(save, new LinearLayout.LayoutParams(-1, dp(46)));
+        save.setOnClickListener(v -> {
+            String displayName = name.getText().toString().trim();
+            if (displayName.isEmpty()) {
+                showMessage("Please enter your name.");
+                return;
+            }
+            com.google.firebase.auth.UserProfileChangeRequest update =
+                new com.google.firebase.auth.UserProfileChangeRequest.Builder()
+                    .setDisplayName(displayName).build();
+            save.setEnabled(false);
+            user.updateProfile(update).addOnCompleteListener(this, task -> {
+                save.setEnabled(true);
+                if (task.isSuccessful()) showMessage("Your name has been updated.");
+                else showMessage("Couldn't update your name. Please try again.");
+            });
+        });
+        root.addView(details);
+
+        gap(root, 24);
+        Button delete = new Button(this);
+        delete.setText("Delete account");
+        delete.setAllCaps(false);
+        delete.setTextSize(14);
+        delete.setTextColor(Color.rgb(190, 55, 55));
+        delete.setBackground(bg(Color.WHITE, 12));
+        root.addView(delete, new LinearLayout.LayoutParams(-1, dp(48)));
+        delete.setOnClickListener(v -> confirmDeleteAccount());
+        setContentView(scroll);
     }
 
-    private void showProfileSettings() {
-        FirebaseUser user = firebaseAuth.getCurrentUser();
-        if (user == null) {
-            showMessage("No signed-in account was found.");
-            return;
-        }
-        EditText name = dialogField("Your name", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
-        name.setText(user.getDisplayName() == null ? "" : user.getDisplayName());
-        LinearLayout form = new LinearLayout(this);
-        form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(dp(20), dp(8), dp(20), 0);
-        form.addView(text("Display name", 13, ink, true));
-        gap(form, 6);
-        form.addView(name);
-        showThemedDialog(new AlertDialog.Builder(this).setTitle("Profile settings")
-            .setView(form).setNegativeButton("Cancel", null)
-            .setPositiveButton("Save", (dialog, which) -> {
-                String displayName = name.getText().toString().trim();
-                com.google.firebase.auth.UserProfileChangeRequest update =
-                    new com.google.firebase.auth.UserProfileChangeRequest.Builder()
-                        .setDisplayName(displayName.isEmpty() ? null : displayName).build();
-                user.updateProfile(update).addOnCompleteListener(this, task -> {
-                    if (task.isSuccessful()) showMessage("Profile settings updated.");
-                    else showMessage("Couldn't update your profile. Please try again.");
-                });
-            }));
+    private void chooseProfilePicture() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("image/*");
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(pick, PICK_PROFILE_IMAGE);
     }
 
     private void confirmDeleteAccount() {
@@ -858,6 +908,14 @@ public class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
+        if (requestCode == PICK_PROFILE_IMAGE) {
+            try {
+                getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (Exception ignored) { }
+            prefs.edit().putString("profile_photo_uri", uri.toString()).apply();
+            showAccountPage();
+            return;
+        }
         if (requestCode == CREATE_ATTENDANCE_XLSX) {
             try {
                 writeAttendanceWorkbook(uri);
