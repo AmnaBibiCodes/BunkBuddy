@@ -605,12 +605,16 @@ public class MainActivity extends Activity {
 
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        Button back = smallButton("← Back");
+        TextView back = text("← Back", 14, accent, true);
+        back.setGravity(Gravity.CENTER_VERTICAL);
+        back.setPadding(0, dp(4), dp(10), dp(4));
         top.addView(back);
         top.addView(text("Subject details", 17, ink, true),
             new LinearLayout.LayoutParams(0, -2, 1));
-        Button more = smallButton("⋮");
-        top.addView(more);
+        TextView more = text("⋮", 27, ink, true);
+        more.setGravity(Gravity.CENTER);
+        more.setPadding(dp(8), 0, 0, 0);
+        top.addView(more, new LinearLayout.LayoutParams(-2, -2));
         back.setOnClickListener(v -> render());
         more.setOnClickListener(v -> showSubjectMenu(index));
         root.addView(top);
