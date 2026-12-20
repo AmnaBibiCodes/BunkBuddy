@@ -1369,9 +1369,9 @@ public class MainActivity extends Activity {
         String savedEnd = prefs.getString("semester_end_date", "");
         if (savedEnd.isEmpty() || timetableSlots.isEmpty()) return -1;
         try {
-            Calendar start = Calendar.getInstance();
+            Calendar now = Calendar.getInstance();
+            Calendar start = (Calendar) now.clone();
             clearTime(start);
-            start.add(Calendar.DAY_OF_YEAR, 1);
             Calendar end = Calendar.getInstance();
             end.setTime(new SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(savedEnd));
             clearTime(end);
@@ -1388,15 +1388,34 @@ public class MainActivity extends Activity {
                 String key = keyFormat.format(cursor.getTime());
                 if (!excluded.contains(key)) {
                     String day = dayFormat.format(cursor.getTime());
-                    for (XlsxTimetableReader.TimetableSlot slot : timetableSlots)
+                    boolean isToday = cursor.get(Calendar.YEAR) == now.get(Calendar.YEAR)
+                        && cursor.get(Calendar.DAY_OF_YEAR) == now.get(Calendar.DAY_OF_YEAR);
+                    for (XlsxTimetableReader.TimetableSlot slot : timetableSlots) {
                         if (slot.subject.equalsIgnoreCase(subject.name)
-                            && slot.day.toLowerCase(Locale.ROOT).startsWith(day.toLowerCase(Locale.ROOT)))
+                            && slot.day.toLowerCase(Locale.ROOT).startsWith(day.toLowerCase(Locale.ROOT))
+                            && (!isToday || isPeriodStillUpcoming(slot, cursor, now)))
                             count++;
+                    }
                 }
                 cursor.add(Calendar.DAY_OF_YEAR, 1);
             }
             return count;
         } catch (Exception ex) { return -1; }
+    }
+
+    private boolean isPeriodStillUpcoming(XlsxTimetableReader.TimetableSlot slot, Calendar date, Calendar now) {
+        try {
+            String startText = slot.time.split("–")[0].trim();
+            Date parsedTime = new SimpleDateFormat("HH:mm", Locale.US).parse(startText);
+            Calendar scheduled = (Calendar) date.clone();
+            Calendar time = Calendar.getInstance();
+            time.setTime(parsedTime);
+            scheduled.set(Calendar.HOUR_OF_DAY, time.get(Calendar.HOUR_OF_DAY));
+            scheduled.set(Calendar.MINUTE, time.get(Calendar.MINUTE));
+            return scheduled.after(now);
+        } catch (Exception ex) {
+            return false;
+        }
     }
 
     private int maximumSemesterSkips(Subject subject, double required, int remaining) {
