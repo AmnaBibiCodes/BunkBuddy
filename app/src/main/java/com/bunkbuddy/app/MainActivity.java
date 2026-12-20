@@ -914,14 +914,62 @@ public class MainActivity extends Activity {
         }
         String query = searchField == null ? "" :
             searchField.getText().toString().trim().toLowerCase(Locale.getDefault());
-        int visible = 0;
+        ArrayList<Integer> ordered = orderedSubjectIndices();
+        ArrayList<Integer> visible = new ArrayList<>();
+        for (int index : ordered) {
+            if (subjects.get(index).name.toLowerCase(Locale.getDefault()).contains(query))
+                visible.add(index);
+        }
+        for (int i = 0; i < visible.size(); i += 2) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.TOP);
+            addSubjectCard(visible.get(i), row);
+            if (i + 1 < visible.size()) {
+                View spacer = new View(this);
+                row.addView(spacer, new LinearLayout.LayoutParams(dp(9), 1));
+                addSubjectCard(visible.get(i + 1), row);
+            } else {
+                View filler = new View(this);
+                row.addView(filler, new LinearLayout.LayoutParams(0, 1, 1));
+            }
+            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(-1, -2);
+            rowLp.bottomMargin = dp(9);
+            subjectList.addView(row, rowLp);
+        }
+        if (visible.isEmpty()) subjectList.addView(emptyMessage("No subjects match your search."));
+    }
+
+    private ArrayList<Integer> orderedSubjectIndices() {
+        LinkedHashMap<String, ArrayList<Integer>> groups = new LinkedHashMap<>();
+        ArrayList<Integer> standalone = new ArrayList<>();
         for (int i = 0; i < subjects.size(); i++) {
-            if (subjects.get(i).name.toLowerCase(Locale.getDefault()).contains(query)) {
-                addSubjectCard(i);
-                visible++;
+            String name = subjects.get(i).name.trim();
+            String lower = name.toLowerCase(Locale.ROOT);
+            String base = null;
+            if (lower.endsWith("(lab)")) base = name.substring(0, name.length() - 5).trim();
+            else if (lower.endsWith("(theory)")) base = name.substring(0, name.length() - 8).trim();
+            if (base == null || base.isEmpty()) {
+                standalone.add(i);
+            } else {
+                String key = base.toLowerCase(Locale.ROOT);
+                if (!groups.containsKey(key)) groups.put(key, new ArrayList<Integer>());
+                groups.get(key).add(i);
             }
         }
-        if (visible == 0) subjectList.addView(emptyMessage("No subjects match your search."));
+        ArrayList<Integer> result = new ArrayList<>();
+        for (ArrayList<Integer> group : groups.values()) {
+            Collections.sort(group, (a, b) -> {
+                String first = subjects.get(a).name.toLowerCase(Locale.ROOT);
+                String second = subjects.get(b).name.toLowerCase(Locale.ROOT);
+                int firstType = first.endsWith("(lab)") ? 0 : 1;
+                int secondType = second.endsWith("(lab)") ? 0 : 1;
+                return Integer.compare(firstType, secondType);
+            });
+            result.addAll(group);
+        }
+        result.addAll(standalone);
+        return result;
     }
 
     private void toggleHistorySelection(int index) {
@@ -987,34 +1035,33 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void addSubjectCard(int index) {
+    private void addSubjectCard(int index, LinearLayout row) {
         Subject subject = subjects.get(index);
         LinearLayout item = card();
-        item.setPadding(dp(15), dp(14), dp(15), dp(14));
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
+        item.setPadding(dp(11), dp(12), dp(11), dp(12));
         LinearLayout labels = new LinearLayout(this);
         labels.setOrientation(LinearLayout.VERTICAL);
-        labels.addView(text(subject.name, 16, ink, true));
-        gap(labels, 4);
-        labels.addView(text(String.format(Locale.getDefault(), "%.1f%% attendance • %d/%d attended",
-            subject.percent(), subject.attended, subject.held), 12, muted, false));
-        row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView percent = text(String.format(Locale.getDefault(), "%.1f%%", subject.percent()), 15,
-            statusColor(subject), true);
-        row.addView(percent);
-        row.addView(text("  ›", 23, muted, false));
-        item.addView(row);
+        String displayName = subject.name.replace(" (Lab)", "\\nLab")
+            .replace(" (Theory)", "\\nTheory");
+        TextView name = text(displayName, 14, ink, true);
+        name.setMaxLines(2);
+        labels.addView(name);
+        gap(labels, 7);
+        TextView percent = text(String.format(Locale.getDefault(), "%.1f%%", subject.percent()),
+            19, statusColor(subject), true);
+        labels.addView(percent);
+        TextView counts = text(subject.attended + "/" + subject.held + " attended", 10, muted, false);
+        labels.addView(counts);
+        item.addView(labels);
         ProgressBar progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100);
         progress.setProgress((int)Math.round(Math.max(0, Math.min(100, subject.percent()))));
-        LinearLayout.LayoutParams progressLp = new LinearLayout.LayoutParams(-1, dp(6));
-        progressLp.topMargin = dp(10);
+        LinearLayout.LayoutParams progressLp = new LinearLayout.LayoutParams(-1, dp(5));
+        progressLp.topMargin = dp(9);
         item.addView(progress, progressLp);
         item.setOnClickListener(v -> showSubjectDetails(index));
-        LinearLayout.LayoutParams itemLp = new LinearLayout.LayoutParams(-1, -2);
-        itemLp.bottomMargin = dp(9);
-        subjectList.addView(item, itemLp);
+        LinearLayout.LayoutParams itemLp = new LinearLayout.LayoutParams(0, -2, 1);
+        row.addView(item, itemLp);
     }
 
     private void showAddSubject() {
