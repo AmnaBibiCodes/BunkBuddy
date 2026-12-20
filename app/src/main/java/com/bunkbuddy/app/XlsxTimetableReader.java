@@ -225,8 +225,40 @@ final class XlsxTimetableReader {
     private static String subjectWithType(String raw) {
         String subject = cleanSubject(raw);
         if (subject == null) return null;
+        subject = canonicalSubject(subject);
         String type = classType(raw);
         return type == null ? subject : subject + " (" + type + ")";
+    }
+
+    // The timetable uses several shortened spellings for the same course on different days.
+    // Normalize those labels so one course does not appear as multiple subjects.
+    private static String canonicalSubject(String subject) {
+        String key = subject.toLowerCase(java.util.Locale.ROOT)
+            .replaceAll("[^a-z0-9]+", " ").trim();
+        if (key.equals("app of ict") || key.equals("appl of ict")
+            || key.equals("application of ict") || key.equals("ict"))
+            return "Application of ICT";
+        if (key.equals("calc anlyt geo") || key.equals("cal anlyt geo")
+            || key.equals("calc analytical geo") || key.equals("cal analytical geo"))
+            return "Calculus & Analytical Geometry";
+        if (key.equals("discrete strs") || key.equals("discrete stru")
+            || key.equals("discrete structures"))
+            return "Discrete Structures";
+        if (key.equals("prog fund") || key.equals("prog fundamentals")
+            || key.equals("programming fundamentals"))
+            return "Programming Fundamentals";
+        if (key.equals("func eng") || key.equals("functional english"))
+            return "Functional English";
+        if (key.equals("financial acc") || key.equals("financial accounting"))
+            return "Financial Accounting";
+        if (key.equals("data str") || key.equals("data structures"))
+            return "Data Structures";
+        if (key.equals("info sec") || key.equals("information security"))
+            return "Information Security";
+        if (key.equals("comp n w") || key.equals("computer networks"))
+            return "Computer Networks";
+        if (key.equals("ai ci")) return "AI";
+        return subject;
     }
 
     private static String classType(String raw) {
