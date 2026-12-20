@@ -518,8 +518,23 @@ public class MainActivity extends Activity {
         LinearLayout topBar = new LinearLayout(this);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
         topBar.addView(text("BunkBuddy", 29, ink, true), new LinearLayout.LayoutParams(0, -2, 1));
-        TextView profile = text("👤", 21, ink, true);
-        profile.setGravity(Gravity.CENTER);
+        ImageView profile = new ImageView(this);
+        profile.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        profile.setBackground(bg(Color.WHITE, 50));
+        profile.setClipToOutline(true);
+        String profilePhoto = prefs.getString("profile_photo_uri", "");
+        boolean hasProfilePhoto = false;
+        if (!profilePhoto.isEmpty()) {
+            try {
+                profile.setImageURI(Uri.parse(profilePhoto));
+                hasProfilePhoto = profile.getDrawable() != null;
+            } catch (Exception ignored) { }
+        }
+        if (!hasProfilePhoto) {
+            profile.setImageResource(android.R.drawable.ic_menu_myplaces);
+            profile.setScaleType(ImageView.ScaleType.CENTER);
+            profile.setPadding(dp(10), dp(10), dp(10), dp(10));
+        }
         profile.setBackground(bg(Color.WHITE, 50));
         profile.setElevation(dp(2));
         topBar.addView(profile, new LinearLayout.LayoutParams(dp(46), dp(46)));
@@ -644,16 +659,20 @@ public class MainActivity extends Activity {
         avatar.setBackground(bg(Color.rgb(229, 235, 231), 60));
         avatar.setClipToOutline(true);
         String savedPhoto = prefs.getString("profile_photo_uri", "");
+        boolean hasSavedPhoto = false;
         if (!savedPhoto.isEmpty()) {
-            try { avatar.setImageURI(Uri.parse(savedPhoto)); } catch (Exception ignored) { }
+            try {
+                avatar.setImageURI(Uri.parse(savedPhoto));
+                hasSavedPhoto = avatar.getDrawable() != null;
+            } catch (Exception ignored) { }
         }
-        if (avatar.getDrawable() == null) {
+        if (hasSavedPhoto) {
+            profileCard.addView(avatar, new LinearLayout.LayoutParams(dp(112), dp(112)));
+        } else {
             TextView initials = text("👤", 38, ink, true);
             initials.setGravity(Gravity.CENTER);
             initials.setBackground(bg(Color.rgb(229, 235, 231), 60));
             profileCard.addView(initials, new LinearLayout.LayoutParams(dp(112), dp(112)));
-        } else {
-            profileCard.addView(avatar, new LinearLayout.LayoutParams(dp(112), dp(112)));
         }
         gap(profileCard, 10);
         Button photoButton = smallButton("Change profile picture");
@@ -673,7 +692,7 @@ public class MainActivity extends Activity {
         gap(details, 6);
         details.addView(text(user.getEmail() == null ? "Not available" : user.getEmail(), 15, ink, false));
         gap(details, 18);
-        Button save = smallButton("Save name");
+        Button save = smallButton("Save");
         details.addView(save, new LinearLayout.LayoutParams(-1, dp(46)));
         save.setOnClickListener(v -> {
             String displayName = name.getText().toString().trim();
@@ -687,7 +706,9 @@ public class MainActivity extends Activity {
             save.setEnabled(false);
             user.updateProfile(update).addOnCompleteListener(this, task -> {
                 save.setEnabled(true);
-                if (task.isSuccessful()) showMessage("Your name has been updated.");
+                if (task.isSuccessful()) {
+                    showMessage("Your name has been updated.");
+                }
                 else showMessage("Couldn't update your name. Please try again.");
             });
         });
