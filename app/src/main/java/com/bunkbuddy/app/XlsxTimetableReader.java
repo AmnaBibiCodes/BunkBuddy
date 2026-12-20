@@ -80,10 +80,8 @@ final class XlsxTimetableReader {
                 readSheet(xml, shared, sheet);
                 workbook.sheets.add(sheet);
                 for (LinkedHashMap<String, String> row : sheet.rows) {
-                    for (String value : row.values()) {
-                        String section = sectionFrom(value);
-                        if (section != null) workbook.sections.add(section);
-                    }
+                    String section = sectionFrom(row.get("D"));
+                    if (section != null) workbook.sections.add(section);
                 }
             }
         }
@@ -157,11 +155,10 @@ final class XlsxTimetableReader {
 
     static ArrayList<String> sectionsFor(Sheet sheet) {
         LinkedHashSet<String> found = new LinkedHashSet<>();
-        for (LinkedHashMap<String, String> row : sheet.rows)
-            for (String value : row.values()) {
-                String section = sectionFrom(value);
-                if (section != null) found.add(section);
-            }
+        for (LinkedHashMap<String, String> row : sheet.rows) {
+            String section = sectionFrom(row.get("D"));
+            if (section != null) found.add(section);
+        }
         return new ArrayList<>(found);
     }
 
@@ -254,15 +251,20 @@ final class XlsxTimetableReader {
         s = s.replaceAll("(?i)\\b(CS\\s*Lab|CL|Lab|R)\\s*#?\\s*\\d+\\b", " ");
         s = s.replaceAll("(?i)\\b(P|C)\\s*\\d+\\b", " ");
         s = s.replaceAll("\\s+", " ").replaceAll("^[\\s,;:/-]+|[\\s,;:/-]+$", "").trim();
-        if (s.length() < 2 || s.matches("(?i)^(lab|lecture|tutorial|recitation|class|break|lunch)$")) return null;
+        if (s.length() < 2 || s.matches("(?i)^(lab|lecture|tutorial|recitation|class|break|jumma break|lunch)$")) return null;
         return s;
     }
 
     private static String sectionFrom(String value) {
         if (value == null) return null;
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)\\b(BSCS|BSIT|BSE|BBA|MSCS|MSIT)\\s*[- ]?([IVX]+|[1-8])\\s*[- ]?([A-Z])\\b").matcher(value);
+        // Match the longest Roman semester first (VIII before VII, III before II).
+        // The separator accepts formats such as "BSCS I-A", "BSCS I- A", and "BSCS I - A".
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
+            "(?i)\\b(BSCS|BSIT|BSE|BBA|MSCS|MSIT)\\s*(VIII|VII|VI|V|IV|III|II|I|[1-8])(?:\\s*-\\s*|\\s+)?([A-Z])?\\b"
+        ).matcher(value.trim());
         if (!m.find()) return null;
-        return m.group(1).toUpperCase() + " " + m.group(2).toUpperCase() + "-" + m.group(3).toUpperCase();
+        String semester = m.group(1).toUpperCase() + " " + m.group(2).toUpperCase();
+        return m.group(3) == null ? semester : semester + "-" + m.group(3).toUpperCase();
     }
 
     private static boolean sameSection(String value, String selected) {
