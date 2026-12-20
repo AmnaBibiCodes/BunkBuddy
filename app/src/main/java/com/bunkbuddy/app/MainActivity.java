@@ -1042,8 +1042,8 @@ public class MainActivity extends Activity {
         item.setPadding(dp(11), dp(12), dp(11), dp(12));
         LinearLayout labels = new LinearLayout(this);
         labels.setOrientation(LinearLayout.VERTICAL);
-        String displayName = subject.name.replace(" (Lab)", "\\nLab")
-            .replace(" (Theory)", "\\nTheory");
+        String displayName = subject.name.replace(" (Lab)", "\nLab")
+            .replace(" (Theory)", "\nTheory");
         TextView name = text(displayName, 14, ink, true);
         name.setMaxLines(2);
         labels.addView(name);
