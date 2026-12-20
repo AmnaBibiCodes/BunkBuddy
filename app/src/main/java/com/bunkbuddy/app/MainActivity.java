@@ -725,7 +725,6 @@ public class MainActivity extends Activity {
                 saveData();
                 refreshContent();
                 showSemesterSetupDialog();
-                showMessage("Import complete. Added " + added + " new subjects. Credit hours are estimated from the timetable; attendance will continue to count each individual period.");
             }));
     }
 
@@ -1293,6 +1292,8 @@ public class MainActivity extends Activity {
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(20), dp(8), dp(20), 0);
+        form.addView(text("Set your semester end date so Can I Skip? can estimate the remaining periods from your timetable. Attendance itself will still change only when you manually record a class.", 12, muted, false));
+        gap(form, 12);
         form.addView(text("Expected semester end date", 13, ink, true));
         gap(form, 5);
         form.addView(endDate);
@@ -1302,7 +1303,7 @@ public class MainActivity extends Activity {
         form.addView(exclusions);
         gap(form, 6);
         form.addView(text("Enter dates as DD/MM/YYYY, separated by commas or new lines.", 12, muted, false));
-        showThemedDialog(new AlertDialog.Builder(this).setTitle("Semester planning")
+        showThemedDialog(new AlertDialog.Builder(this).setTitle("Import complete • Semester planning")
             .setView(form).setNegativeButton("Cancel", null)
             .setPositiveButton("Save", (d, w) -> {
                 try {
