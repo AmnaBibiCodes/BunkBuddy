@@ -1303,7 +1303,7 @@ public class MainActivity extends Activity {
         form.addView(exclusions);
         gap(form, 6);
         form.addView(text("Enter dates as DD/MM/YYYY, separated by commas or new lines.", 12, muted, false));
-        showThemedDialog(new AlertDialog.Builder(this).setTitle("Import complete • Semester planning")
+        showThemedDialog(new AlertDialog.Builder(this).setTitle("Semester planning")
             .setView(form).setNegativeButton("Cancel", null)
             .setPositiveButton("Save", (d, w) -> {
                 try {
