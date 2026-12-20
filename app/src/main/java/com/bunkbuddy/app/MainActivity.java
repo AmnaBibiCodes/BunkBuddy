@@ -544,7 +544,7 @@ public class MainActivity extends Activity {
         hero.addView(overall);
         hero.addView(text("Average attendance across your subjects", 13, Color.rgb(230, 234, 237), false));
         gap(hero, 8);
-        statsSummary = text("0 subjects  •  0 attended  •  0 missed", 12, Color.rgb(230, 234, 237), false);
+        statsSummary = text("0 subjects  •  0 periods attended  •  0 missed", 12, Color.rgb(230, 234, 237), false);
         hero.addView(statsSummary);
         gap(page, 20); page.addView(hero);
 
@@ -772,8 +772,8 @@ public class MainActivity extends Activity {
         overall.setText(count == 0 ? "—" : String.format(Locale.getDefault(), "%.1f%%", total / count));
         int attendedTotal = 0, heldTotal = 0;
         for (Subject subject : subjects) { attendedTotal += subject.attended; heldTotal += subject.held; }
-        statsSummary.setText(subjects.size() + " subjects  •  " + attendedTotal + " attended  •  " +
-            (heldTotal - attendedTotal) + " missed");
+        statsSummary.setText(subjects.size() + " subjects  •  " + attendedTotal + " periods attended  •  " +
+            (heldTotal - attendedTotal) + " periods missed");
 
         subjectList.removeAllViews();
         if (subjects.isEmpty()) subjectList.addView(emptyMessage("No subjects yet. Tap Add subject to create your first one."));
@@ -897,7 +897,7 @@ public class MainActivity extends Activity {
         LinearLayout c = card();
         c.addView(text(s.name, 17, ink, true));
         gap(c, 5);
-        c.addView(text(String.format(Locale.getDefault(), "%d attended / %d held  •  %.1f%%", s.attended, s.held, s.percent()), 13, muted, false));
+        c.addView(text(String.format(Locale.getDefault(), "%d / %d periods attended  •  %.1f%%", s.attended, s.held, s.percent()), 13, muted, false));
         int weeklyPeriods = weeklyPeriodsFor(s);
         if (weeklyPeriods > 0) {
             String creditLabel = s.name.endsWith("(Lab)") ? "Estimated credit hours: " + formatCreditHours(weeklyPeriods / 3.0)
@@ -925,7 +925,7 @@ public class MainActivity extends Activity {
         gap(c, 12);
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
-        Button mark = smallButton("Mark a class");
+        Button mark = smallButton("Mark a period");
         Button skip = smallButton("Can I skip?");
         actions.addView(mark, new LinearLayout.LayoutParams(0, dp(44), 1));
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, dp(44), 1);
@@ -970,10 +970,10 @@ public class MainActivity extends Activity {
         threshold.setText("85");
         form.addView(name);
         gap(form, 10);
-        form.addView(text("Classes attended so far", 13, ink, true));
+        form.addView(text("Periods attended so far", 13, ink, true));
         form.addView(attended);
         gap(form, 8);
-        form.addView(text("Classes held so far", 13, ink, true));
+        form.addView(text("Periods held so far", 13, ink, true));
         form.addView(held);
         gap(form, 8);
         form.addView(text("Required attendance (%)", 13, ink, true));
@@ -1086,7 +1086,7 @@ public class MainActivity extends Activity {
     private void showMarkDialog(int index) {
         Subject s = subjects.get(index);
         showThemedDialog(new AlertDialog.Builder(this).setTitle("Record " + s.name)
-            .setMessage("What happened in this class?")
+            .setMessage("What happened in this class period?")
             .setPositiveButton("Attended", (d, w) -> recordClass(index, true))
             .setNegativeButton("Missed", (d, w) -> recordClass(index, false))
             .setNeutralButton("Cancel", null));
@@ -1136,7 +1136,7 @@ public class MainActivity extends Activity {
             13, muted, false
         ));
         gap(form, 12);
-        form.addView(text("Estimated classes remaining (5–60)", 13, ink, true));
+        form.addView(text("Estimated periods remaining (5–60)", 13, ink, true));
         gap(form, 5);
         form.addView(remainingField);
 
@@ -1150,7 +1150,7 @@ public class MainActivity extends Activity {
                         remainingField.getText().toString().trim()
                     );
                     if (remaining < 5 || remaining > 60) {
-                        showMessage("Enter an estimate between 5 and 60 remaining classes.");
+                        showMessage("Enter an estimate between 5 and 60 remaining periods.");
                         return;
                     }
                     RecentAttendance recent = recentAttendanceFor(subject);
@@ -1161,7 +1161,7 @@ public class MainActivity extends Activity {
                             : 0.0);
                     runAiRiskEstimate(subject, remaining, recentRate, recent.count);
                 } catch (NumberFormatException ex) {
-                    showMessage("Enter how many classes you expect to remain (5–60).");
+                    showMessage("Enter how many periods you expect to remain (5–60).");
                 }
             })
             );
@@ -1186,7 +1186,7 @@ public class MainActivity extends Activity {
             String historyNote = recentSamples > 0
                 ? "Recent absence rate: " + String.format(Locale.getDefault(), "%.1f%%", recentAbsenceRate * 100.0)
                     + " (latest " + recentSamples + " recorded classes)."
-                : "No individual class entries were found, so the overall absence rate was used instead.";
+                : "No individual period entries were found, so the overall absence rate was used instead.";
             String message = String.format(
                 Locale.getDefault(),
                 "%s\nEstimated risk score: %.1f%%\n\n",
@@ -1244,7 +1244,7 @@ public class MainActivity extends Activity {
         form.addView(text("Required attendance (%)", 13, ink, true));
         gap(form, 5);
         form.addView(threshold);
-        showThemedDialog(new AlertDialog.Builder(this).setTitle("Can I skip " + s.name + "?").setView(form)
+        showThemedDialog(new AlertDialog.Builder(this).setTitle("Can I skip a period of " + s.name + "?").setView(form)
             .setNegativeButton("Close", null)
             .setNeutralButton("Semester settings", (d, w) -> showSemesterSetupDialog())
             .setPositiveButton("Calculate", (d, w) -> {
@@ -1438,7 +1438,7 @@ public class MainActivity extends Activity {
 
     private void writeAttendanceWorkbook(Uri uri) throws IOException {
         ArrayList<ArrayList<Object>> summaryRows = new ArrayList<>();
-        summaryRows.add(row("Subject", "Attended", "Missed", "Held", "Attendance %", "Required %", "Safe Skips"));
+        summaryRows.add(row("Subject", "Attended periods", "Missed periods", "Held periods", "Attendance %", "Required %", "Safe Skips"));
         for (Subject subject : subjects) {
             summaryRows.add(row(subject.name, subject.attended, Math.max(0, subject.held - subject.attended),                subject.held, String.format(Locale.US, "%.2f", subject.percent()),
                 String.format(Locale.US, "%.2f", subject.threshold), safeSkips(subject, subject.threshold)));
