@@ -1386,7 +1386,7 @@ public class MainActivity extends Activity {
                     int alreadyHeld = s.held;
                     if (remaining == 0) {
                         showMessage(String.format(Locale.getDefault(),
-                            "Total semester periods: %d\\nAlready held: %d\\nPeriods left: 0\\n\\nThere are no remaining periods in the semester schedule. Current attendance: %.1f%%.",
+                            "Total semester periods: %d\nAlready held: %d\nPeriods left: 0\n\nThere are no remaining periods in the semester schedule. Current attendance: %.1f%%.",
                             total, alreadyHeld, s.percent()));
                         return;
                     }
@@ -1394,7 +1394,7 @@ public class MainActivity extends Activity {
                     int maxSkips = maximumSemesterSkips(s, required, remaining);
                     double projectedIfSkipOne = 100.0 * (s.attended + remaining - 1) / (s.held + remaining);
                     String message = String.format(Locale.getDefault(),
-                        "Current: %.1f%%\\nRequired: %.1f%%\\nTotal semester periods: %d\\nAlready held: %d\\nPeriods left: %d\\n\\nAttend all: %.1f%%\\nMiss one: %.1f%%\\n\\nSafe skips: %d\\n\\nRemaining periods = total semester timetable periods minus classes already held.",
+                        "Current: %.1f%%\nRequired: %.1f%%\nTotal semester periods: %d\nAlready held: %d\nPeriods left: %d\n\nAttend all: %.1f%%\nMiss one: %.1f%%\n\nSafe skips: %d\n\nRemaining periods = total semester timetable periods minus classes already held.",
                         s.percent(), required, total, alreadyHeld, remaining, projectedIfAttendAll, projectedIfSkipOne, maxSkips);
                     showMessage(message);
                 } catch (Exception ex) { showMessage("Enter a valid requirement between 1 and 100."); }
