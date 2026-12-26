@@ -695,16 +695,25 @@ public class MainActivity extends Activity {
             profileCard.addView(initials, new LinearLayout.LayoutParams(dp(112), dp(112)));
         }
         gap(profileCard, 10);
-        Button photoButton = smallButton("Change profile picture");
-        profileCard.addView(photoButton);
+        LinearLayout photoActions = new LinearLayout(this);
+        photoActions.setOrientation(LinearLayout.HORIZONTAL);
+        photoActions.setGravity(Gravity.CENTER);
+        Button photoButton = smallButton("Change picture");
+        Button removePhotoButton = smallButton("Remove picture");
+        removePhotoButton.setTextColor(Color.rgb(190, 55, 55));
+        photoActions.addView(photoButton, new LinearLayout.LayoutParams(0, dp(46), 1));
+        View photoGap = new View(this);
+        photoActions.addView(photoGap, new LinearLayout.LayoutParams(dp(8), 1));
+        photoActions.addView(removePhotoButton, new LinearLayout.LayoutParams(0, dp(46), 1));
+        LinearLayout.LayoutParams photoActionsLp = new LinearLayout.LayoutParams(-1, -2);
+        photoActionsLp.topMargin = dp(10);
+        profileCard.addView(photoActions, photoActionsLp);
         photoButton.setOnClickListener(v -> chooseProfilePicture());
-        if (hasSavedPhoto) {
-            gap(profileCard, 8);
-            Button removePhotoButton = smallButton("Remove profile picture");
-            removePhotoButton.setTextColor(Color.rgb(190, 55, 55));
-            profileCard.addView(removePhotoButton);
-            removePhotoButton.setOnClickListener(v -> confirmRemoveProfilePicture());
-        }
+        removePhotoButton.setEnabled(hasSavedPhoto);
+        removePhotoButton.setAlpha(hasSavedPhoto ? 1.0f : 0.45f);
+        removePhotoButton.setOnClickListener(v -> {
+            if (hasSavedPhoto) confirmRemoveProfilePicture();
+        });
         root.addView(profileCard);
 
         gap(root, 20);
@@ -760,7 +769,7 @@ public class MainActivity extends Activity {
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Remove", (dialog, which) -> {
                 prefs.edit().remove("profile_photo_uri").apply();
-                render();
+                showAccountPage();
                 showMessage("Profile picture removed.");
             }));
     }
