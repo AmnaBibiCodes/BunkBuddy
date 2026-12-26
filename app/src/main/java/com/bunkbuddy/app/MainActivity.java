@@ -132,6 +132,15 @@ public class MainActivity extends Activity {
         }, 1250);
     }
 
+    @Override
+    public void onBackPressed() {
+        if (currentSubjectIndex >= 0) {
+            render();
+            return;
+        }
+        super.onBackPressed();
+    }
+
     private void showSplash() {
         LinearLayout splash = new LinearLayout(this);
         splash.setOrientation(LinearLayout.VERTICAL);
