@@ -1489,10 +1489,10 @@ public class MainActivity extends Activity {
             13, muted, false
         ));
         gap(form, 12);
-        form.addView(text("Estimated periods remaining (5–60)", 13, ink, true));
+        form.addView(text("Estimated periods remaining", 13, ink, true));
         gap(form, 4);
         form.addView(text(
-            "The model was trained for estimates in this range. Values outside it may give unreliable results.",
+            "Enter the number of periods you expect to remain in the semester.",
             11, muted, false
         ));
         gap(form, 5);
@@ -1507,8 +1507,8 @@ public class MainActivity extends Activity {
                     int remaining = Integer.parseInt(
                         remainingField.getText().toString().trim()
                     );
-                    if (remaining < 5 || remaining > 60) {
-                        showMessage("Enter an estimate between 5 and 60 remaining periods.");
+                    if (remaining < 0) {
+                        showMessage("Enter zero or a positive number of remaining periods.");
                         return;
                     }
                     RecentAttendance recent = recentAttendanceFor(subject);
@@ -1519,7 +1519,7 @@ public class MainActivity extends Activity {
                             : 0.0);
                     runAiRiskEstimate(subject, remaining, recentRate, recent.count);
                 } catch (NumberFormatException ex) {
-                    showMessage("Enter how many periods you expect to remain (5–60).");
+                    showMessage("Enter a valid whole number of remaining periods.");
                 }
             })
             );
