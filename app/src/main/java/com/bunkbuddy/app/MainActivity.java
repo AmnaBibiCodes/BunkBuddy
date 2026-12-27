@@ -1839,7 +1839,7 @@ public class MainActivity extends Activity {
             .putInt("undo_attended", previousAttended).putInt("undo_held", previousHeld)
             .putString("undo_entry", entry).apply();
         saveData();
-        SmartNotificationAssistant.notifyAttendanceRisk(this, prefs, s.name, s.percent(), s.threshold, previousPercent > s.threshold + 3.0);
+        SmartNotificationAssistant.notifyAttendanceRisk(this, prefs, s.name, s.percent(), s.threshold, !attended);
         refreshContent();
     }
 
