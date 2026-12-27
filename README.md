@@ -361,7 +361,7 @@ If Git reports a merge conflict, inspect the conflicted files, resolve the marke
 - The root build file declares Android Gradle Plugin 8.6.1 and Google Services plugin 4.6.0.
 - The app module declares Material Components 1.13.0, RecyclerView 1.4.0, Firebase BoM 35.3.0, TensorFlow Lite 2.17.0, Credential Manager 1.3.0, and Google ID 1.1.1.
 - The app includes the TensorFlow Lite model asset at `app/src/main/assets/bunkbuddy_attendance_risk.tflite`.
-- Exact ML training hyperparameters and feature preprocessing should be documented from the original notebook and inference implementation rather than inferred from the model filename.
+- Exact ML architecture, features, training settings, and output cutoff are documented above from `ai_model/train_model.py` and `ai_model/README.md`.
 
 ---
 
