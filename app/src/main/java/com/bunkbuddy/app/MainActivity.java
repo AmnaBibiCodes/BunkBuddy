@@ -744,10 +744,13 @@ public class MainActivity extends Activity {
         LinearLayout summary = card();
         summary.addView(text("YOUR SEMESTER AT A GLANCE", 11, muted, true));
         gap(summary, 8);
-        double overallPercent = totalHeld > 0 ? totalAttended * 100.0 / totalHeld : 100.0;
-        summary.addView(text(String.format(Locale.getDefault(), "%.1f%%", overallPercent),
+        double overallPercent = totalHeld > 0 ? totalAttended * 100.0 / totalHeld : 0.0;
+        summary.addView(text(totalHeld > 0
+                ? String.format(Locale.getDefault(), "%.1f%%", overallPercent) : "—",
             34, attention > 0 ? Color.rgb(190, 65, 65) : accent, true));
-        summary.addView(text(totalAttended + " attended out of " + totalHeld + " held periods", 12, muted, false));
+        summary.addView(text(totalHeld > 0
+                ? totalAttended + " attended out of " + totalHeld + " held periods"
+                : "No classes have been marked yet.", 12, muted, false));
         gap(summary, 12);
         LinearLayout statusRow = new LinearLayout(this);
         statusRow.setOrientation(LinearLayout.HORIZONTAL);
