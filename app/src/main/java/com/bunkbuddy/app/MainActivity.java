@@ -874,6 +874,7 @@ public class MainActivity extends Activity {
         counts.setOrientation(LinearLayout.HORIZONTAL);
         counts.addView(statColumn("Attended", String.valueOf(subject.attended)), new LinearLayout.LayoutParams(0, -2, 1));
         counts.addView(statColumn("Held", String.valueOf(subject.held)), new LinearLayout.LayoutParams(0, -2, 1));
+        counts.addView(statColumn("Skipped", String.valueOf(Math.max(0, subject.held - subject.attended))), new LinearLayout.LayoutParams(0, -2, 1));
         counts.addView(statColumn("Required", formatThreshold(subject.threshold) + "%"), new LinearLayout.LayoutParams(0, -2, 1));
         overview.addView(counts);
         root.addView(overview);
