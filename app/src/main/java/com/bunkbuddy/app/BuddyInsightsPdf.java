@@ -97,7 +97,8 @@ public final class BuddyInsightsPdf {
     private static void drawCover(PdfDocument doc, String name, String semester,
             int attended, int held, List<SubjectRow> rows) {
         PdfDocument.PageInfo info = new PdfDocument.PageInfo.Builder(595, 842, 1).create();
-        PdfDocument.Page page = doc.startPage(info);\n        Canvas c = page.getCanvas();
+        PdfDocument.Page page = doc.startPage(info);
+        Canvas c = page.getCanvas();
         c.drawColor(PALE);
         rounded(c, 28, 28, 567, 215, 24, NAVY);
         label(c, "BUNKBUDDY  •  BUDDY INSIGHTS", 52, 66, 0xFFBFE2D2, 11, true);
@@ -110,9 +111,9 @@ public final class BuddyInsightsPdf {
         double overall = held > 0 ? attended * 100.0 / held : 0.0;
         rounded(c, 28, 235, 567, 345, 18, 0xFFFFFFFF);
         label(c, "YOUR SEMESTER AT A GLANCE", 48, 266, GREY, 10, true);
-        label(c, String.format(Locale.US, "%.1f%%", overall), 48, 315,
+        label(c, held > 0 ? String.format(Locale.US, "%.1f%%", overall) : "—", 48, 315,
                 attention > 0 ? RED : GREEN, 34, true);
-        label(c, "Overall attendance", 48, 337, GREY, 10, false);
+        label(c, held > 0 ? "Overall attendance" : "No classes recorded yet", 48, 337, GREY, 10, false);
         line(c, 220, 282, 220, 330, 0xFFE6E8E5);
         label(c, String.valueOf(rows.size()), 252, 315, NAVY, 29, true);
         label(c, "Subjects", 252, 337, GREY, 10, false);
@@ -159,8 +160,8 @@ public final class BuddyInsightsPdf {
         label(c, "The details, " + shortName(name, 22) + ".", 50, 103, 0xFFFFFFFF, 22, true);
         label(c, semester, 50, 120, 0xFFD6E8DF, 9, false);
 
-        int visible = Math.min(rows.size(), 11);
-        float tableBottom = 220 + visible * 25;
+        int visible = Math.min(rows.size(), 14);
+        float tableBottom = 220 + visible * 21;
         rounded(c, 28, 148, 567, tableBottom, 16, 0xFFFFFFFF);
         label(c, "ATTENDANCE TABLE", 46, 175, NAVY, 11, true);
         label(c, "Subject", 46, 202, GREY, 8, true);
@@ -180,11 +181,6 @@ public final class BuddyInsightsPdf {
             label(c, String.format(Locale.US, "%.0f%%", row.required), 500, y, NAVY, 8.5f, false);
             if (i < visible - 1) line(c, 44, y + 8, 550, y + 8, 0xFFF0F1EE);
         }
-        if (rows.size() > 11) {
-            label(c, "Showing first 11 subjects. Open BunkBuddy for the complete live list.",
-                    46, tableBottom - 12, GREY, 8, false);
-        }
-
         float noteTop = tableBottom + 16;
         rounded(c, 28, noteTop, 567, noteTop + 245, 18, 0xFFFFFFFF);
         label(c, "A NOTE FROM YOUR BUDDY", 48, noteTop + 32, GREEN, 11, true);
