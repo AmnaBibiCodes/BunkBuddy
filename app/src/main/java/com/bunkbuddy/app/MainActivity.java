@@ -1664,9 +1664,11 @@ public class MainActivity extends Activity {
             float probability = Math.max(0.0f, Math.min(1.0f, output[0][0]));
             String riskLabel = probability >= 0.5f ? "Higher risk" : "Lower risk";
             String historyNote = recentSamples > 0
-                ? "Recent absences: " + String.format(Locale.getDefault(), "%.1f%%", recentAbsenceRate * 100.0)
-                    + " (last " + recentSamples + " recorded periods)."
-                : "Recent absence history is unavailable; the overall absence rate was used.";
+                ? "Recorded absence rate: " + String.format(Locale.getDefault(), "%.1f%%", recentAbsenceRate * 100.0)
+                    + " (all " + recentSamples + " recorded periods)."
+                : (subject.held > 0
+                    ? "No individual attendance entries are recorded; the overall subject absence rate was used."
+                    : "No attendance history is recorded; the absence rate is assumed to be 0%.");
             double projectedIfAttendAll = subject.held + remaining == 0
                 ? subject.percent()
                 : 100.0 * (subject.attended + remaining) / (subject.held + remaining);
@@ -1687,7 +1689,7 @@ public class MainActivity extends Activity {
                 String extraMissNote = safeSkips < remaining
                     ? String.format(
                         Locale.getDefault(),
-                        "\\nIf you miss %d classes instead, projected attendance becomes %.1f%%.",
+                        "\nIf you miss %d classes instead, projected attendance becomes %.1f%%.",
                         safeSkips + 1,
                         100.0 * (subject.attended + remaining - safeSkips - 1)
                             / (subject.held + remaining)
@@ -1695,7 +1697,7 @@ public class MainActivity extends Activity {
                     : "";
                 skipGuidance = String.format(
                     Locale.getDefault(),
-                    "Safe skips: %d out of %d remaining classes. You must attend at least %d.\\nProjected attendance at this limit: %.1f%%.%s",
+                    "Safe skips: %d out of %d remaining classes. You must attend at least %d.\nProjected attendance at this limit: %.1f%%.%s",
                     safeSkips, remaining, classesToAttend, projectedAtSafeLimit, extraMissNote
                 );
             }
