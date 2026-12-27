@@ -531,6 +531,7 @@ public class MainActivity extends Activity {
         currentSubjectIndex = -1;
         historyPageOpen = false;
         accountPageOpen = false;
+        insightsPageOpen = false;
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(paper);
