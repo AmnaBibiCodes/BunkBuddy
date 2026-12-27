@@ -111,7 +111,7 @@ public final class BuddyInsightsPdf {
         rounded(c, 28, 235, 567, 345, 18, 0xFFFFFFFF);
         label(c, "YOUR SEMESTER AT A GLANCE", 48, 266, GREY, 10, true);
         label(c, String.format(Locale.US, "%.1f%%", overall), 48, 315,
-                overall < 85 ? RED : GREEN, 34, true);
+                attention > 0 ? RED : GREEN, 34, true);
         label(c, "Overall attendance", 48, 337, GREY, 10, false);
         line(c, 220, 282, 220, 330, 0xFFE6E8E5);
         label(c, String.valueOf(rows.size()), 252, 315, NAVY, 29, true);
@@ -159,7 +159,7 @@ public final class BuddyInsightsPdf {
         label(c, "The details, " + shortName(name, 22) + ".", 50, 103, 0xFFFFFFFF, 22, true);
         label(c, semester, 50, 120, 0xFFD6E8DF, 9, false);
 
-        rounded(c, 28, 148, 567, 190, 16, 0xFFFFFFFF);
+        int visible = Math.min(rows.size(), 11);\n        float tableBottom = 220 + visible * 25;\n        rounded(c, 28, 148, 567, tableBottom, 16, 0xFFFFFFFF);
         label(c, "ATTENDANCE TABLE", 46, 175, NAVY, 11, true);
         label(c, "Subject", 46, 202, GREY, 8, true);
         label(c, "Att. / Held", 248, 202, GREY, 8, true);
