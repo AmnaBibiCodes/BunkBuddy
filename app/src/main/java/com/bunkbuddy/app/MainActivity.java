@@ -619,6 +619,36 @@ public class MainActivity extends Activity {
         }
         profile.setBackground(bg(Color.WHITE, 50));
         profile.setElevation(dp(2));
+        LinearLayout themeControl = new LinearLayout(this);
+        themeControl.setGravity(Gravity.CENTER);
+        themeControl.setOrientation(LinearLayout.HORIZONTAL);
+        TextView sunIcon = text("☀", 19, darkMode ? muted : accent, true);
+        themeControl.addView(sunIcon);
+        android.widget.Switch themeSwitch = new android.widget.Switch(this);
+        themeSwitch.setShowText(false);
+        themeSwitch.setChecked(darkMode);
+        themeSwitch.setContentDescription("Toggle dark mode");
+        themeSwitch.setThumbTintList(new android.content.res.ColorStateList(
+            new int[][] { new int[] { android.R.attr.state_checked }, new int[] {} },
+            new int[] { accent, Color.rgb(190, 198, 192) }));
+        themeSwitch.setTrackTintList(new android.content.res.ColorStateList(
+            new int[][] { new int[] { android.R.attr.state_checked }, new int[] {} },
+            new int[] { softSurface, Color.rgb(210, 216, 211) }));
+        LinearLayout.LayoutParams switchLp = new LinearLayout.LayoutParams(-2, -2);
+        switchLp.leftMargin = dp(3);
+        switchLp.rightMargin = dp(3);
+        themeControl.addView(themeSwitch, switchLp);
+        TextView moonIcon = text("☾", 20, darkMode ? accent : muted, true);
+        themeControl.addView(moonIcon);
+        LinearLayout.LayoutParams themeLp = new LinearLayout.LayoutParams(-2, dp(46));
+        themeLp.rightMargin = dp(10);
+        topBar.addView(themeControl, themeLp);
+        themeSwitch.setOnCheckedChangeListener((button, checked) -> {
+            prefs.edit().putBoolean("dark_mode", checked).apply();
+            applyThemePalette();
+            render();
+        });
+
         topBar.addView(profile, new LinearLayout.LayoutParams(dp(46), dp(46)));
         profile.setOnClickListener(v -> showProfileMenu());
         page.addView(topBar);
@@ -1061,25 +1091,6 @@ public class MainActivity extends Activity {
             if (canRemovePhoto) confirmRemoveProfilePicture();
         });
         root.addView(profileCard);
-
-        gap(root, 16);
-        LinearLayout appearanceCard = card();
-        TextView appearanceTitle = text("Appearance", 16, ink, true);
-        appearanceCard.addView(appearanceTitle);
-        gap(appearanceCard, 8);
-        CheckBox darkModeToggle = new CheckBox(this);
-        darkModeToggle.setText("Dark mode");
-        darkModeToggle.setTextSize(14);
-        darkModeToggle.setTextColor(ink);
-        darkModeToggle.setButtonTintList(android.content.res.ColorStateList.valueOf(accent));
-        darkModeToggle.setChecked(darkMode);
-        appearanceCard.addView(darkModeToggle);
-        darkModeToggle.setOnCheckedChangeListener((button, checked) -> {
-            prefs.edit().putBoolean("dark_mode", checked).apply();
-            applyThemePalette();
-            showAccountPage();
-        });
-        root.addView(appearanceCard);
 
         gap(root, 20);
         LinearLayout details = card();
