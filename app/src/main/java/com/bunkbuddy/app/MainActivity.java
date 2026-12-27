@@ -83,6 +83,7 @@ public class MainActivity extends Activity {
     private final ArrayList<Integer> selectedHistoryIndices = new ArrayList<>();
     private boolean historySelectionMode = false;
     private boolean historyPageOpen = false;
+    private boolean accountPageOpen = false;
     private LinearLayout historyActions;
     private TextView historySelectionLabel;
     private Button selectAllHistoryButton;
@@ -135,7 +136,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (historyPageOpen || currentSubjectIndex >= 0) {
+        if (historyPageOpen || currentSubjectIndex >= 0 || accountPageOpen) {
             render();
             return;
         }
@@ -529,6 +530,7 @@ public class MainActivity extends Activity {
     private void render() {
         currentSubjectIndex = -1;
         historyPageOpen = false;
+        accountPageOpen = false;
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(paper);
@@ -651,6 +653,9 @@ public class MainActivity extends Activity {
     }
 
     private void showAccountPage() {
+        accountPageOpen = true;
+        historyPageOpen = false;
+        currentSubjectIndex = -1;
         FirebaseUser user = firebaseAuth.getCurrentUser();
         if (user == null) {
             showMessage("No signed-in account was found.");
@@ -1070,6 +1075,10 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == PICK_PROFILE_IMAGE && resultCode != RESULT_OK) {
+            showAccountPage();
+            return;
+        }
         if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
         if (requestCode == PICK_PROFILE_IMAGE) {
