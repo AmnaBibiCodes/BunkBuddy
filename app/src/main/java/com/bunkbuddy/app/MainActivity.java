@@ -1829,7 +1829,6 @@ public class MainActivity extends Activity {
         Subject s = subjects.get(index);
         int previousAttended = s.attended;
         int previousHeld = s.held;
-        double previousPercent = s.percent();
         s.held++;
         if (attended) s.attended++;
         String stamp = new SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(new Date());
