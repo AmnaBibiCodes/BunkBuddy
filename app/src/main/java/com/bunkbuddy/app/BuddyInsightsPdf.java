@@ -91,6 +91,7 @@ public final class BuddyInsightsPdf {
     }
 
     private static int statusColor(SubjectRow row) {
+        if (row.held == 0) return GREY;
         return row.needsAttention() ? RED : GREEN;
     }
 
@@ -137,9 +138,9 @@ public final class BuddyInsightsPdf {
             label(c, shortName(row.name, 22), 48, y + 10, NAVY, 9, true);
             float left = 205, right = 485, barY = y + 2;
             rounded(c, left, barY, right, barY + 10, 5, 0xFFE9ECE8);
-            float ratio = (float)Math.max(0, Math.min(1, row.percent / 100.0));
+            float ratio = row.held > 0 ? (float)Math.max(0, Math.min(1, row.percent / 100.0)) : 0f;
             rounded(c, left, barY, left + (right - left) * ratio, barY + 10, 5, statusColor(row));
-            label(c, String.format(Locale.US, "%.1f%%", row.percent), 495, y + 10,
+            label(c, row.held > 0 ? String.format(Locale.US, "%.1f%%", row.percent) : "—", 495, y + 10,
                     statusColor(row), 9, true);
         }
         if (rows.size() > 8) label(c, "+ " + (rows.size() - 8) + " more subjects listed on page 2",
@@ -176,7 +177,7 @@ public final class BuddyInsightsPdf {
             label(c, shortName(row.name, 30), 46, y, NAVY, 8.5f, true);
             label(c, row.attended + " / " + row.held, 248, y, NAVY, 8.5f, false);
             label(c, String.valueOf(row.skipped()), 350, y, NAVY, 8.5f, false);
-            label(c, String.format(Locale.US, "%.1f%%", row.percent), 410, y,
+            label(c, row.held > 0 ? String.format(Locale.US, "%.1f%%", row.percent) : "—", 410, y,
                     statusColor(row), 8.5f, true);
             label(c, String.format(Locale.US, "%.0f%%", row.required), 500, y, NAVY, 8.5f, false);
             if (i < visible - 1) line(c, 44, y + 8, 550, y + 8, 0xFFF0F1EE);
