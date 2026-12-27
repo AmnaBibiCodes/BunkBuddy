@@ -1476,11 +1476,19 @@ public class MainActivity extends Activity {
 
     private void importScannedEntries(ArrayList<XlsxTimetableReader.TimetableSlot> slots, ArrayList<String> names) {
         saveData();
+        ArrayList<Subject> previous = new ArrayList<>(subjects);
         subjects.clear();
-        for (String name : names) subjects.add(new Subject(name, 0, 0));
+        for (String name : names) {
+            Subject restored = null;
+            for (Subject old : previous) {
+                if (old.name.equalsIgnoreCase(name)) { restored = old; break; }
+            }
+            subjects.add(restored == null ? new Subject(name, 0, 0) : restored);
+        }
         timetableSlots.clear();
         timetableSlots.addAll(slots);
-        prefs.edit().putString("timetable_sheet", "Scanned photo").apply();
+        prefs.edit().putString("timetable_section", "Scanned timetable")
+            .putString("timetable_sheet", "Scanned photo").apply();
         addHistory("Scanned and imported " + names.size() + " subjects and " + slots.size() + " class periods");
         currentSubjectIndex = -1;
         saveData();
