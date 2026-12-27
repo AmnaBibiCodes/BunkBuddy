@@ -38,6 +38,8 @@ import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
 
+import com.google.android.material.color.DynamicColors;
+
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.auth.AuthCredential;
@@ -172,6 +174,9 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            DynamicColors.applyToActivityIfAvailable(this);
+        }
         prefs = getSharedPreferences("bunkbuddy_data", MODE_PRIVATE);
         applyThemePalette();
         firebaseAuth = FirebaseAuth.getInstance();
