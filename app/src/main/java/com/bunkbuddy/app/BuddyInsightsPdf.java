@@ -159,7 +159,9 @@ public final class BuddyInsightsPdf {
         label(c, "The details, " + shortName(name, 22) + ".", 50, 103, 0xFFFFFFFF, 22, true);
         label(c, semester, 50, 120, 0xFFD6E8DF, 9, false);
 
-        int visible = Math.min(rows.size(), 11);\n        float tableBottom = 220 + visible * 25;\n        rounded(c, 28, 148, 567, tableBottom, 16, 0xFFFFFFFF);
+        int visible = Math.min(rows.size(), 11);
+        float tableBottom = 220 + visible * 25;
+        rounded(c, 28, 148, 567, tableBottom, 16, 0xFFFFFFFF);
         label(c, "ATTENDANCE TABLE", 46, 175, NAVY, 11, true);
         label(c, "Subject", 46, 202, GREY, 8, true);
         label(c, "Att. / Held", 248, 202, GREY, 8, true);
@@ -167,7 +169,6 @@ public final class BuddyInsightsPdf {
         label(c, "Current", 410, 202, GREY, 8, true);
         label(c, "Required", 492, 202, GREY, 8, true);
         line(c, 44, 211, 550, 211, 0xFFE5E8E4);
-        int visible = Math.min(rows.size(), 10);
         for (int i = 0; i < visible; i++) {
             SubjectRow row = rows.get(i);
             float y = 233 + i * 25;
@@ -179,12 +180,12 @@ public final class BuddyInsightsPdf {
             label(c, String.format(Locale.US, "%.0f%%", row.required), 500, y, NAVY, 8.5f, false);
             if (i < visible - 1) line(c, 44, y + 8, 550, y + 8, 0xFFF0F1EE);
         }
-        if (rows.size() > 10) {
-            label(c, "Showing first 10 subjects. Open BunkBuddy for the complete live list.",
-                    46, 485, GREY, 8, false);
+        if (rows.size() > 11) {
+            label(c, "Showing first 11 subjects. Open BunkBuddy for the complete live list.",
+                    46, tableBottom - 12, GREY, 8, false);
         }
 
-        float noteTop = rows.size() > 10 ? 510 : 475;
+        float noteTop = tableBottom + 16;
         rounded(c, 28, noteTop, 567, noteTop + 245, 18, 0xFFFFFFFF);
         label(c, "A NOTE FROM YOUR BUDDY", 48, noteTop + 32, GREEN, 11, true);
         int attention = 0;
