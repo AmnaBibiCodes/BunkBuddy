@@ -711,10 +711,11 @@ public class MainActivity extends Activity {
         photoActionsLp.topMargin = dp(10);
         profileCard.addView(photoActions, photoActionsLp);
         photoButton.setOnClickListener(v -> chooseProfilePicture());
-        removePhotoButton.setEnabled(hasSavedPhoto);
-        removePhotoButton.setAlpha(hasSavedPhoto ? 1.0f : 0.45f);
+        final boolean canRemovePhoto = hasSavedPhoto;
+        removePhotoButton.setEnabled(canRemovePhoto);
+        removePhotoButton.setAlpha(canRemovePhoto ? 1.0f : 0.45f);
         removePhotoButton.setOnClickListener(v -> {
-            if (hasSavedPhoto) confirmRemoveProfilePicture();
+            if (canRemovePhoto) confirmRemoveProfilePicture();
         });
         root.addView(profileCard);
 
