@@ -1586,7 +1586,7 @@ public class MainActivity extends Activity {
         RecentAttendance recent = new RecentAttendance();
         String attendedPrefix = "Attended • " + subject.name + " • ";
         String missedPrefix = "Missed • " + subject.name + " • ";
-        for (int i = history.size() - 1; i >= 0 && recent.count < 5; i--) {
+        for (int i = history.size() - 1; i >= 0; i--) {
             String entry = history.get(i);
             if (entry.startsWith(attendedPrefix)) {
                 recent.count++;
@@ -1607,7 +1607,7 @@ public class MainActivity extends Activity {
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(20), dp(8), dp(20), 0);
         form.addView(text(
-            "The model considers your attended and missed periods, required attendance, recent absences, and remaining periods.",
+            "The estimate uses your recorded attendance history, required attendance, and the number of periods remaining.",
             13, muted, false
         ));
         gap(form, 12);
@@ -1681,10 +1681,22 @@ public class MainActivity extends Activity {
                 );
             } else {
                 int safeSkips = maximumSemesterSkips(subject, subject.threshold, remaining);
+                int classesToAttend = remaining - safeSkips;
+                double projectedAtSafeLimit = 100.0 * (subject.attended + classesToAttend)
+                    / (subject.held + remaining);
+                String extraMissNote = safeSkips < remaining
+                    ? String.format(
+                        Locale.getDefault(),
+                        "\\nIf you miss %d classes instead, projected attendance becomes %.1f%%.",
+                        safeSkips + 1,
+                        100.0 * (subject.attended + remaining - safeSkips - 1)
+                            / (subject.held + remaining)
+                    )
+                    : "";
                 skipGuidance = String.format(
                     Locale.getDefault(),
-                    "Safe skips: %d out of %d remaining classes while still meeting the %.1f%% requirement.",
-                    safeSkips, remaining, subject.threshold
+                    "Safe skips: %d out of %d remaining classes. You must attend at least %d.\\nProjected attendance at this limit: %.1f%%.%s",
+                    safeSkips, remaining, classesToAttend, projectedAtSafeLimit, extraMissNote
                 );
             }
             String message = String.format(
