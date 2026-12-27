@@ -16,6 +16,8 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.content.SharedPreferences;
 import android.content.Intent;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.net.Uri;
 import android.widget.ProgressBar;
 import android.widget.ImageView;
@@ -65,6 +67,11 @@ import java.nio.ByteOrder;
 
 import org.tensorflow.lite.Interpreter;
 
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.text.TextRecognition;
+import com.google.mlkit.vision.text.TextRecognizer;
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
+
 public class MainActivity extends Activity {
     private final int ink = Color.rgb(36, 52, 71);
     private final int paper = Color.rgb(246, 245, 241);
@@ -93,6 +100,7 @@ public class MainActivity extends Activity {
     private static final int CREATE_ATTENDANCE_XLSX = 4108;
     private static final int PICK_PROFILE_IMAGE = 4109;
     private static final int CREATE_BUDDY_INSIGHTS_PDF = 4110;
+    private static final int PICK_TIMETABLE_IMAGE = 4111;
     private XlsxTimetableReader.Workbook importedWorkbook;
     private Interpreter riskInterpreter;
     private ArrayList<BuddyInsightsPdf.SubjectRow> pendingBuddyRows = new ArrayList<>();
@@ -820,16 +828,17 @@ public class MainActivity extends Activity {
     }
 
     private void showHomeMenu() {
-        String[] options = {"Upload Excel timetable", "View weekly timetable",
+        String[] options = {"Upload Excel timetable", "Scan timetable photo (OCR)", "View weekly timetable",
             "Semester dates & holidays", "Export attendance report", "Undo last attendance"};
         showThemedDialog(new AlertDialog.Builder(this).setTitle("Timetable & attendance")
             .setItems(options, (dialog, which) -> {
                 switch (which) {
                     case 0: chooseTimetable(); break;
-                    case 1: showWeeklyTimetable(); break;
-                    case 2: showSemesterSetupDialog(); break;
-                    case 3: exportReport(); break;
-                    case 4: undoLastAttendance(); break;
+                    case 1: chooseTimetablePhoto(); break;
+                    case 2: showWeeklyTimetable(); break;
+                    case 3: showSemesterSetupDialog(); break;
+                    case 4: exportReport(); break;
+                    case 5: undoLastAttendance(); break;
                 }
             }).setNegativeButton("Close", null));
     }
@@ -1269,6 +1278,73 @@ public class MainActivity extends Activity {
         startActivityForResult(pick, PICK_TIMETABLE);
     }
 
+    private void chooseTimetablePhoto() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("image/*");
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        startActivityForResult(pick, PICK_TIMETABLE_IMAGE);
+    }
+
+    private void scanTimetablePhoto(Uri uri) {
+        try {
+            InputImage image = InputImage.fromFilePath(this, uri);
+            TextRecognizer recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+            showMessage("Reading your timetable photo. Please wait...");
+            recognizer.process(image)
+                .addOnSuccessListener(result -> {
+                    recognizer.close();
+                    String detected = result.getText() == null ? "" : result.getText().trim();
+                    if (detected.isEmpty()) {
+                        showMessage("I couldn't detect readable text. Try a clearer, straight, well-lit timetable photo.");
+                        return;
+                    }
+                    showTimetableOcrReview(detected);
+                })
+                .addOnFailureListener(error -> {
+                    recognizer.close();
+                    showMessage("Couldn't scan this image. Please try another clear timetable photo.");
+                });
+        } catch (Exception error) {
+            showMessage("Couldn't open this image. Please choose a JPG or PNG timetable photo.");
+        }
+    }
+
+    private void showTimetableOcrReview(String detectedText) {
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(18), dp(10), dp(18), 0);
+        content.addView(text("Check the text recognized from your timetable photo. You can correct obvious OCR mistakes before saving this scan.", 13, muted, false));
+        gap(content, 10);
+        EditText review = dialogField("Recognized timetable text", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        review.setSingleLine(false);
+        review.setMinLines(9);
+        review.setGravity(Gravity.TOP | Gravity.START);
+        review.setText(detectedText);
+        review.setPadding(dp(12), dp(10), dp(12), dp(10));
+        review.setBackground(bg(Color.rgb(246, 248, 246), 12));
+        content.addView(review, new LinearLayout.LayoutParams(-1, dp(230)));
+        showThemedDialog(new AlertDialog.Builder(this).setTitle("Timetable photo scan")
+            .setView(content)
+            .setNegativeButton("Cancel", null)
+            .setNeutralButton("Copy text", (dialog, which) -> {
+                ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (clipboard != null) {
+                    clipboard.setPrimaryClip(ClipData.newPlainText("BunkBuddy scanned timetable", review.getText().toString()));
+                    showMessage("Recognized timetable text copied.");
+                }
+            })
+            .setPositiveButton("Save scan draft", (dialog, which) -> {
+                String corrected = review.getText().toString().trim();
+                if (corrected.isEmpty()) {
+                    showMessage("There is no timetable text to save.");
+                    return;
+                }
+                prefs.edit().putString("timetable_ocr_draft", corrected).apply();
+                showMessage("Your scanned text draft has been saved on this device. The next step is converting the timetable's rows and columns into class periods; your existing Excel import remains unchanged.");
+            }));
+    }
+
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == PICK_PROFILE_IMAGE && resultCode != RESULT_OK) {
@@ -1277,6 +1353,10 @@ public class MainActivity extends Activity {
         }
         if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
+        if (requestCode == PICK_TIMETABLE_IMAGE) {
+            scanTimetablePhoto(uri);
+            return;
+        }
         if (requestCode == PICK_PROFILE_IMAGE) {
             try {
                 getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
