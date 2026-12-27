@@ -83,16 +83,23 @@ public class MainActivity extends Activity {
     private final ArrayList<Integer> selectedHistoryIndices = new ArrayList<>();
     private boolean historySelectionMode = false;
     private boolean historyPageOpen = false;
-    private boolean accountPageOpen = false;\n    private boolean insightsPageOpen = false;
+    private boolean accountPageOpen = false;
+    private boolean insightsPageOpen = false;
     private LinearLayout historyActions;
     private TextView historySelectionLabel;
     private Button selectAllHistoryButton;
     private Button deleteSelectedHistoryButton;
     private static final int PICK_TIMETABLE = 4107;
     private static final int CREATE_ATTENDANCE_XLSX = 4108;
-    private static final int PICK_PROFILE_IMAGE = 4109;\n    private static final int CREATE_BUDDY_INSIGHTS_PDF = 4110;
+    private static final int PICK_PROFILE_IMAGE = 4109;
+    private static final int CREATE_BUDDY_INSIGHTS_PDF = 4110;
     private XlsxTimetableReader.Workbook importedWorkbook;
-    private Interpreter riskInterpreter;\n    private ArrayList<BuddyInsightsPdf.SubjectRow> pendingBuddyRows = new ArrayList<>();\n    private String pendingBuddyName = "";\n    private String pendingBuddySemester = "";\n    private int pendingBuddyAttended = 0;\n    private int pendingBuddyHeld = 0;
+    private Interpreter riskInterpreter;
+    private ArrayList<BuddyInsightsPdf.SubjectRow> pendingBuddyRows = new ArrayList<>();
+    private String pendingBuddyName = "";
+    private String pendingBuddySemester = "";
+    private int pendingBuddyAttended = 0;
+    private int pendingBuddyHeld = 0;
 
     private static class Subject {
         String name;
