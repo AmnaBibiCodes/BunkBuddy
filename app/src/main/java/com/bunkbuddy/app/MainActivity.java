@@ -83,16 +83,16 @@ public class MainActivity extends Activity {
     private final ArrayList<Integer> selectedHistoryIndices = new ArrayList<>();
     private boolean historySelectionMode = false;
     private boolean historyPageOpen = false;
-    private boolean accountPageOpen = false;
+    private boolean accountPageOpen = false;\n    private boolean insightsPageOpen = false;
     private LinearLayout historyActions;
     private TextView historySelectionLabel;
     private Button selectAllHistoryButton;
     private Button deleteSelectedHistoryButton;
     private static final int PICK_TIMETABLE = 4107;
     private static final int CREATE_ATTENDANCE_XLSX = 4108;
-    private static final int PICK_PROFILE_IMAGE = 4109;
+    private static final int PICK_PROFILE_IMAGE = 4109;\n    private static final int CREATE_BUDDY_INSIGHTS_PDF = 4110;
     private XlsxTimetableReader.Workbook importedWorkbook;
-    private Interpreter riskInterpreter;
+    private Interpreter riskInterpreter;\n    private ArrayList<BuddyInsightsPdf.SubjectRow> pendingBuddyRows = new ArrayList<>();\n    private String pendingBuddyName = "";\n    private String pendingBuddySemester = "";\n    private int pendingBuddyAttended = 0;\n    private int pendingBuddyHeld = 0;
 
     private static class Subject {
         String name;
@@ -136,7 +136,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (historyPageOpen || currentSubjectIndex >= 0 || accountPageOpen) {
+        if (historyPageOpen || currentSubjectIndex >= 0 || accountPageOpen || insightsPageOpen) {
             render();
             return;
         }
@@ -573,6 +573,12 @@ public class MainActivity extends Activity {
         page.addView(tools, toolsLp);
         tools.setOnClickListener(v -> showHomeMenu());
 
+        Button buddyInsights = smallButton("✨   Buddy Insights & Report");
+        LinearLayout.LayoutParams buddyInsightsLp = new LinearLayout.LayoutParams(-1, dp(48));
+        buddyInsightsLp.topMargin = dp(9);
+        page.addView(buddyInsights, buddyInsightsLp);
+        buddyInsights.setOnClickListener(v -> showBuddyInsights());
+
         LinearLayout summary = card();
         summary.setPadding(dp(15), dp(13), dp(15), dp(13));
         summary.setOrientation(LinearLayout.HORIZONTAL);
@@ -622,6 +628,184 @@ public class MainActivity extends Activity {
         page.addView(footer, footerLp);
         setContentView(scroll);
         refreshContent();
+    }
+
+
+    private String buddyStudentName() {
+        FirebaseUser user = firebaseAuth.getCurrentUser();
+        String name = user == null ? "" : user.getDisplayName();
+        if (name == null || name.trim().isEmpty()) {
+            String email = user == null ? "" : user.getEmail();
+            name = email == null || !email.contains("@") ? "there" : email.substring(0, email.indexOf("@"));
+        }
+        name = name.trim();
+        int space = name.indexOf(' ');
+        return space > 0 ? name.substring(0, space) : name;
+    }
+
+    private String buddySemesterLabel() {
+        String start = prefs.getString("semester_start_date", "");
+        String end = prefs.getString("semester_end_date", "");
+        if (start.isEmpty() || end.isEmpty()) return "Semester dates not set";
+        try {
+            SimpleDateFormat parser = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+            Date startDate = parser.parse(start);
+            Date endDate = parser.parse(end);
+            Date today = new Date();
+            SimpleDateFormat display = new SimpleDateFormat("dd MMM yyyy", Locale.getDefault());
+            if (startDate != null && today.before(startDate))
+                return "Semester starts " + display.format(startDate);
+            if (endDate != null && today.after(endDate))
+                return "Semester completed • ended " + display.format(endDate);
+            return "Semester in progress • ends " + display.format(endDate);
+        } catch (Exception ignored) {
+            return "Semester dates not set";
+        }
+    }
+
+    private void showBuddyInsights() {
+        if (subjects.isEmpty()) {
+            showMessage("Add or import your subjects first, then Buddy can prepare your report.");
+            return;
+        }
+        insightsPageOpen = true;
+        historyPageOpen = false;
+        accountPageOpen = false;
+        currentSubjectIndex = -1;
+
+        LinearLayout loading = new LinearLayout(this);
+        loading.setOrientation(LinearLayout.VERTICAL);
+        loading.setGravity(Gravity.CENTER);
+        loading.setPadding(dp(28), dp(24), dp(28), dp(24));
+        loading.setBackgroundColor(paper);
+        ProgressBar spinner = new ProgressBar(this);
+        loading.addView(spinner, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        gap(loading, 18);
+        loading.addView(text("Buddy is checking your semester…", 19, ink, true));
+        gap(loading, 7);
+        loading.addView(text("Reviewing attendance across all your subjects and recorded classes.", 13, muted, false));
+        setContentView(loading);
+
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (insightsPageOpen) buildBuddyInsightsPage();
+        }, 1100);
+    }
+
+    private void buildBuddyInsightsPage() {
+        pendingBuddyRows = new ArrayList<>();
+        int totalAttended = 0;
+        int totalHeld = 0;
+        int attention = 0;
+        ArrayList<BuddyInsightsPdf.SubjectRow> ordered = new ArrayList<>();
+        for (Subject subject : subjects) {
+            BuddyInsightsPdf.SubjectRow row = new BuddyInsightsPdf.SubjectRow(
+                subject.name, subject.attended, subject.held, subject.percent(), subject.threshold
+            );
+            ordered.add(row);
+            totalAttended += subject.attended;
+            totalHeld += subject.held;
+            if (row.needsAttention()) attention++;
+        }
+        Collections.sort(ordered, (a, b) -> Double.compare(a.percent, b.percent));
+        pendingBuddyRows.addAll(ordered);
+        pendingBuddyName = buddyStudentName();
+        pendingBuddySemester = buddySemesterLabel();
+        pendingBuddyAttended = totalAttended;
+        pendingBuddyHeld = totalHeld;
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(paper);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(20), dp(22), dp(20), dp(28));
+        scroll.addView(root);
+
+        TextView back = text("‹ Back to dashboard", 14, accent, true);
+        back.setPadding(0, dp(5), 0, dp(8));
+        back.setOnClickListener(v -> render());
+        root.addView(back);
+        gap(root, 14);
+        root.addView(text("Hey " + pendingBuddyName + "! 👋", 27, ink, true));
+        gap(root, 5);
+        root.addView(text("Here's your attendance check-in. No pressure, just a little plan to help you stay on track.", 13, muted, false));
+        gap(root, 7);
+        root.addView(text(pendingBuddySemester, 12, accent, true));
+        gap(root, 18);
+
+        LinearLayout summary = card();
+        summary.addView(text("YOUR SEMESTER AT A GLANCE", 11, muted, true));
+        gap(summary, 8);
+        double overallPercent = totalHeld > 0 ? totalAttended * 100.0 / totalHeld : 100.0;
+        summary.addView(text(String.format(Locale.getDefault(), "%.1f%%", overallPercent),
+            34, attention > 0 ? Color.rgb(190, 65, 65) : accent, true));
+        summary.addView(text(totalAttended + " attended out of " + totalHeld + " held periods", 12, muted, false));
+        gap(summary, 12);
+        LinearLayout statusRow = new LinearLayout(this);
+        statusRow.setOrientation(LinearLayout.HORIZONTAL);
+        statusRow.addView(statColumn("Subjects", String.valueOf(subjects.size())),
+            new LinearLayout.LayoutParams(0, -2, 1));
+        statusRow.addView(statColumn("Need attention", String.valueOf(attention)),
+            new LinearLayout.LayoutParams(0, -2, 1));
+        summary.addView(statusRow);
+        root.addView(summary);
+        gap(root, 16);
+
+        root.addView(text("Subjects to keep an eye on", 18, ink, true));
+        gap(root, 7);
+        if (attention == 0) {
+            LinearLayout good = card();
+            good.setBackground(bg(Color.rgb(231, 242, 236), 16));
+            good.addView(text("You're on track in all recorded subjects. Nice work! Keep showing up and protecting that progress.", 13, Color.rgb(48, 119, 91), false));
+            root.addView(good);
+        } else {
+            int shown = 0;
+            for (BuddyInsightsPdf.SubjectRow row : ordered) {
+                if (!row.needsAttention()) continue;
+                LinearLayout alert = card();
+                alert.setBackground(bg(Color.rgb(251, 234, 236), 14));
+                alert.addView(text("⚠  " + row.name, 15, Color.rgb(177, 55, 61), true));
+                gap(alert, 4);
+                alert.addView(text(String.format(Locale.getDefault(),
+                    "You're at %.1f%%, below your %.1f%% requirement. Try to attend your upcoming classes consistently.",
+                    row.percent, row.required), 12, ink, false));
+                root.addView(alert);
+                gap(root, 8);
+                shown++;
+                if (shown == 5) break;
+            }
+            if (attention > shown) {
+                root.addView(text("And " + (attention - shown) + " more subject(s) to review in the detailed report.", 12, muted, false));
+            }
+        }
+        gap(root, 14);
+        LinearLayout note = card();
+        note.addView(text("A little note from your Buddy 💚", 15, accent, true));
+        gap(note, 6);
+        String noteText = attention == 0
+            ? "You're meeting the attendance requirements in your recorded subjects. Keep your routine steady!"
+            : "A few subjects need some attention, but you still have a chance to improve wherever classes remain. Check the detailed report for your full breakdown.";
+        note.addView(text(noteText, 13, ink, false));
+        root.addView(note);
+        gap(root, 18);
+
+        Button download = smallButton("⬇  Download detailed PDF report");
+        download.setTextColor(Color.WHITE);
+        download.setBackground(bg(accent, 14));
+        root.addView(download, new LinearLayout.LayoutParams(-1, dp(50)));
+        download.setOnClickListener(v -> createBuddyInsightsPdf());
+        gap(root, 8);
+        root.addView(text("Your detailed PDF includes colourful charts, a subject table, skipped-class counts and a personal note from Buddy.", 11, muted, false));
+        setContentView(scroll);
+    }
+
+    private void createBuddyInsightsPdf() {
+        String safeName = pendingBuddyName.replaceAll("[^A-Za-z0-9_-]", "_");
+        Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        create.addCategory(Intent.CATEGORY_OPENABLE);
+        create.setType("application/pdf");
+        create.putExtra(Intent.EXTRA_TITLE, "BunkBuddy_Buddy_Insights_" + safeName + ".pdf");
+        startActivityForResult(create, CREATE_BUDDY_INSIGHTS_PDF);
     }
 
     private void showHomeMenu() {
@@ -1096,6 +1280,16 @@ public class MainActivity extends Activity {
                 showMessage("Excel attendance report saved successfully.");
             } catch (Exception ex) {
                 showMessage("Couldn't save the Excel report. Details: " + ex.getMessage());
+            }
+            return;
+        }
+        if (requestCode == CREATE_BUDDY_INSIGHTS_PDF) {
+            try {
+                BuddyInsightsPdf.write(this, uri, pendingBuddyName, pendingBuddySemester,
+                    pendingBuddyAttended, pendingBuddyHeld, pendingBuddyRows);
+                showMessage("Your colourful Buddy Insights PDF has been saved.");
+            } catch (Exception ex) {
+                showMessage("Couldn't save the PDF report. Please choose another folder.");
             }
             return;
         }
