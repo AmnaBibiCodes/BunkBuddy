@@ -14,6 +14,7 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 import android.content.SharedPreferences;
 import android.content.Intent;
 import android.content.ClipData;
@@ -1290,7 +1291,7 @@ public class MainActivity extends Activity {
         try {
             InputImage image = InputImage.fromFilePath(this, uri);
             TextRecognizer recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
-            showMessage("Reading your timetable photo. Please wait...");
+            Toast.makeText(this, "Scanning timetable photo...", Toast.LENGTH_SHORT).show();
             recognizer.process(image)
                 .addOnSuccessListener(result -> {
                     recognizer.close();
