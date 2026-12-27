@@ -1396,7 +1396,9 @@ public class MainActivity extends Activity {
             float d = Math.abs((acrossX ? item.cx : item.cy) - (acrossX ? header.cx : header.cy));
             if (d < distance) { distance = d; best = header; }
         }
-        return best;
+        float axisSpread = acrossX ? spreadX(headers) : spreadY(headers);
+        float allowedDistance = axisSpread / Math.max(1, headers.size() - 1) * 0.85f + 24f;
+        return distance <= allowedDistance ? best : null;
     }
 
     private boolean isScannerNoise(String value) {
