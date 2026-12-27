@@ -1315,7 +1315,9 @@ public class MainActivity extends Activity {
                         showMessage("No readable timetable text was found. Try a sharper image with the whole timetable visible.");
                         return;
                     }
-                    showTimetableOcrReview(detected);
+                    ArrayList<XlsxTimetableReader.TimetableSlot> mapped = mapScannedTimetable(result);
+                    if (mapped.isEmpty()) showTimetableOcrReview(detected);
+                    else showScannedTimetableReview(detected, mapped);
                 })
                 .addOnFailureListener(error -> {
                     recognizer.close();
@@ -1324,6 +1326,166 @@ public class MainActivity extends Activity {
         } catch (Exception error) {
             showMessage("Couldn't open the scanned timetable image.");
         }
+    }
+
+    private static class OcrPosition {
+        String text;
+        float cx, cy;
+        OcrPosition(String text, android.graphics.Rect box) {
+            this.text = text;
+            this.cx = (box.left + box.right) / 2f;
+            this.cy = (box.top + box.bottom) / 2f;
+        }
+    }
+
+    private ArrayList<XlsxTimetableReader.TimetableSlot> mapScannedTimetable(com.google.mlkit.vision.text.Text result) {
+        ArrayList<OcrPosition> lines = new ArrayList<>();
+        ArrayList<OcrPosition> dayHeaders = new ArrayList<>();
+        ArrayList<OcrPosition> timeHeaders = new ArrayList<>();
+        for (com.google.mlkit.vision.text.Text.TextBlock block : result.getTextBlocks()) {
+            for (com.google.mlkit.vision.text.Text.Line line : block.getLines()) {
+                android.graphics.Rect box = line.getBoundingBox();
+                if (box == null) continue;
+                String value = line.getText().replaceAll("\\s+", " ").trim();
+                if (value.isEmpty()) continue;
+                OcrPosition item = new OcrPosition(value, box);
+                lines.add(item);
+                if (value.toLowerCase(Locale.ROOT).matches("^(mon(day)?|tue(sday)?|wed(nesday)?|thu(rsday)?|fri(day)?|sat(urday)?|sun(day)?)$"))
+                    dayHeaders.add(item);
+                if (value.matches("(?i).*\\b([0-2]?\\d[:.]\\d{2}\\s*(am|pm)?|[0-2]?\\d\\s*(am|pm))\\b.*"))
+                    timeHeaders.add(item);
+            }
+        }
+        if (dayHeaders.size() < 2 || timeHeaders.size() < 2) return new ArrayList<>();
+        boolean daysAcrossX = spreadX(dayHeaders) >= spreadY(dayHeaders);
+        boolean timesAcrossX = spreadX(timeHeaders) >= spreadY(timeHeaders);
+        if (daysAcrossX == timesAcrossX) return new ArrayList<>();
+
+        ArrayList<XlsxTimetableReader.TimetableSlot> slots = new ArrayList<>();
+        java.util.LinkedHashSet<String> unique = new java.util.LinkedHashSet<>();
+        for (OcrPosition item : lines) {
+            if (dayHeaders.contains(item) || timeHeaders.contains(item) || isScannerNoise(item.text)) continue;
+            OcrPosition day = nearestHeader(item, dayHeaders, daysAcrossX);
+            OcrPosition time = nearestHeader(item, timeHeaders, timesAcrossX);
+            if (day == null || time == null) continue;
+            String dayName = canonicalDay(day.text);
+            String timeName = normalizeScannedTime(time.text);
+            if (dayName.isEmpty() || timeName.isEmpty()) continue;
+            String key = dayName + "|" + timeName + "|" + item.text.toLowerCase(Locale.ROOT);
+            if (unique.add(key)) slots.add(new XlsxTimetableReader.TimetableSlot(dayName, timeName, item.text));
+        }
+        return slots;
+    }
+
+    private float spreadX(ArrayList<OcrPosition> items) {
+        float min = Float.MAX_VALUE, max = Float.MIN_VALUE;
+        for (OcrPosition p : items) { min = Math.min(min, p.cx); max = Math.max(max, p.cx); }
+        return max - min;
+    }
+
+    private float spreadY(ArrayList<OcrPosition> items) {
+        float min = Float.MAX_VALUE, max = Float.MIN_VALUE;
+        for (OcrPosition p : items) { min = Math.min(min, p.cy); max = Math.max(max, p.cy); }
+        return max - min;
+    }
+
+    private OcrPosition nearestHeader(OcrPosition item, ArrayList<OcrPosition> headers, boolean acrossX) {
+        OcrPosition best = null;
+        float distance = Float.MAX_VALUE;
+        for (OcrPosition header : headers) {
+            float d = Math.abs((acrossX ? item.cx : item.cy) - (acrossX ? header.cx : header.cy));
+            if (d < distance) { distance = d; best = header; }
+        }
+        return best;
+    }
+
+    private boolean isScannerNoise(String value) {
+        String x = value.toLowerCase(Locale.ROOT).trim();
+        return x.matches("^(mon(day)?|tue(sday)?|wed(nesday)?|thu(rsday)?|fri(day)?|sat(urday)?|sun(day)?)$")
+            || x.matches(".*\\b(time|day|room|teacher|instructor|semester|section|bscs|bsse|bba|university|department)\\b.*")
+            || x.matches("^[0-9\\s:/.,|()_-]+$");
+    }
+
+    private String canonicalDay(String value) {
+        String x = value.toLowerCase(Locale.ROOT);
+        if (x.startsWith("mon")) return "Monday";
+        if (x.startsWith("tue")) return "Tuesday";
+        if (x.startsWith("wed")) return "Wednesday";
+        if (x.startsWith("thu")) return "Thursday";
+        if (x.startsWith("fri")) return "Friday";
+        if (x.startsWith("sat")) return "Saturday";
+        if (x.startsWith("sun")) return "Sunday";
+        return "";
+    }
+
+    private String normalizeScannedTime(String value) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)([0-2]?\\d[:.]\\d{2}\\s*(?:am|pm)?|[0-2]?\\d\\s*(?:am|pm))").matcher(value);
+        if (!m.find()) return "";
+        return m.group(1).replace('.', ':').replaceAll("\\s+", "").toUpperCase(Locale.ROOT);
+    }
+
+    private void showScannedTimetableReview(String detectedText, ArrayList<XlsxTimetableReader.TimetableSlot> mapped) {
+        StringBuilder initial = new StringBuilder();
+        for (XlsxTimetableReader.TimetableSlot slot : mapped) {
+            if (initial.length() > 0) initial.append("\n");
+            initial.append(slot.day).append(" | ").append(slot.time).append(" | ").append(slot.subject);
+        }
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(18), dp(8), dp(18), 0);
+        content.addView(text("BunkBuddy matched the detected day and time headings to nearby timetable cells. Check every row and correct any OCR mistakes before importing.", 13, muted, false));
+        gap(content, 8);
+        content.addView(text(mapped.size() + " DETECTED CLASS ENTRIES", 12, accent, true));
+        EditText entries = dialogField("Day | time | subject (one class per line)", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        entries.setSingleLine(false);
+        entries.setMinLines(8);
+        entries.setGravity(Gravity.TOP | Gravity.START);
+        entries.setText(initial.toString());
+        entries.setPadding(dp(12), dp(10), dp(12), dp(10));
+        entries.setBackground(bg(Color.rgb(246, 248, 246), 12));
+        content.addView(entries, new LinearLayout.LayoutParams(-1, dp(220)));
+        gap(content, 8);
+        content.addView(text("If the table layout could not be mapped confidently, use the text-only review instead. This preview never imports entries without your confirmation.", 12, muted, false));
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(content);
+        showThemedDialog(new AlertDialog.Builder(this).setTitle("Review timetable entries")
+            .setView(scroll).setNegativeButton("Cancel", null)
+            .setNeutralButton("View raw text", (dialog, which) -> showTimetableOcrReview(detectedText))
+            .setPositiveButton("Import timetable", (dialog, which) -> {
+                ArrayList<XlsxTimetableReader.TimetableSlot> corrected = new ArrayList<>();
+                java.util.LinkedHashSet<String> names = new java.util.LinkedHashSet<>();
+                String[] rows = entries.getText().toString().split("\\r?\\n");
+                for (String row : rows) {
+                    String[] parts = row.split("\\|", 3);
+                    if (parts.length != 3) continue;
+                    String day = canonicalDay(parts[0].trim());
+                    String time = parts[1].trim();
+                    String subject = parts[2].trim();
+                    if (!day.isEmpty() && !time.isEmpty() && subject.length() >= 2) {
+                        corrected.add(new XlsxTimetableReader.TimetableSlot(day, time, subject));
+                        names.add(subject);
+                    }
+                }
+                if (corrected.isEmpty()) {
+                    showMessage("No valid class entries found. Use: Monday | 09:00 | Subject name");
+                    return;
+                }
+                importScannedEntries(corrected, new ArrayList<>(names));
+            }));
+    }
+
+    private void importScannedEntries(ArrayList<XlsxTimetableReader.TimetableSlot> slots, ArrayList<String> names) {
+        saveData();
+        subjects.clear();
+        for (String name : names) subjects.add(new Subject(name, 0, 0));
+        timetableSlots.clear();
+        timetableSlots.addAll(slots);
+        prefs.edit().putString("timetable_sheet", "Scanned photo").apply();
+        addHistory("Scanned and imported " + names.size() + " subjects and " + slots.size() + " class periods");
+        currentSubjectIndex = -1;
+        saveData();
+        refreshContent();
+        showMessage("Timetable imported. Check the weekly timetable and add your semester dates.");
     }
 
     private ArrayList<String> extractSubjectCandidates(String detectedText) {
