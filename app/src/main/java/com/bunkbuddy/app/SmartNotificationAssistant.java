@@ -106,13 +106,17 @@ final class SmartNotificationAssistant {
     }
 
     static void notifyAttendanceRisk(Context context, SharedPreferences prefs, String subject,
-                                     double percentage, double threshold, boolean wasAboveBuffer) {
-        if (!prefs.getBoolean("attendance_alerts_enabled", false) || !canNotify(context)
-            || !wasAboveBuffer || percentage > threshold + 3.0) return;
+                                     double percentage, double threshold, boolean classWasMissed) {
+        if (!classWasMissed || !prefs.getBoolean("attendance_alerts_enabled", false)
+            || !canNotify(context) || percentage > threshold + 3.0) return;
+        String status = percentage < threshold
+            ? "You are below your required attendance limit."
+            : "You are getting close to your required attendance limit.";
         showNotification(context, Math.abs(subject.hashCode()) + 900,
-            "Attendance needs attention",
+            "Attendance warning: " + subject,
             subject + " is now at " + String.format(Locale.getDefault(), "%.1f%%", percentage)
-                + ". Your required limit is " + String.format(Locale.getDefault(), "%.1f%%", threshold) + ".");
+                + ". Your required limit is " + String.format(Locale.getDefault(), "%.1f%%", threshold)
+                + ". " + status + " Try not to miss another class.");
     }
 
     static void showClassReminder(Context context, String subject, String time) {
