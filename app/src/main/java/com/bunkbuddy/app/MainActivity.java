@@ -81,11 +81,41 @@ import org.tensorflow.lite.Interpreter;
 
 
 public class MainActivity extends Activity {
-    private final int ink = Color.rgb(36, 52, 71);
-    private final int paper = Color.rgb(246, 245, 241);
-    private final int accent = Color.rgb(58, 128, 107);
-    private final int muted = Color.rgb(111, 119, 125);
+    private int ink;
+    private int paper;
+    private int accent;
+    private int muted;
+    private int surface;
+    private int softSurface;
+    private boolean darkMode;
     private SharedPreferences prefs;
+
+    private void applyThemePalette() {
+        darkMode = prefs != null && prefs.getBoolean("dark_mode", false);
+        if (darkMode) {
+            ink = Color.rgb(235, 240, 237);
+            paper = Color.rgb(18, 27, 23);
+            accent = Color.rgb(112, 190, 145);
+            muted = Color.rgb(166, 181, 172);
+            surface = Color.rgb(31, 43, 36);
+            softSurface = Color.rgb(43, 57, 48);
+        } else {
+            ink = Color.rgb(36, 52, 71);
+            paper = Color.rgb(246, 245, 241);
+            accent = Color.rgb(58, 128, 107);
+            muted = Color.rgb(111, 119, 125);
+            surface = Color.WHITE;
+            softSurface = Color.rgb(229, 235, 231);
+        }
+        if (getWindow() != null) {
+            int systemBar = darkMode ? Color.rgb(12, 20, 16) : Color.rgb(36, 52, 71);
+            getWindow().setStatusBarColor(systemBar);
+            getWindow().setNavigationBarColor(systemBar);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                getWindow().setNavigationBarContrastEnforced(false);
+            }
+        }
+    }
     private FirebaseAuth firebaseAuth;
     private final ArrayList<Subject> subjects = new ArrayList<>();
     private final ArrayList<String> history = new ArrayList<>();
@@ -142,9 +172,8 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().setStatusBarColor(Color.rgb(36, 52, 71));
-        getWindow().setNavigationBarColor(Color.rgb(36, 52, 71));
         prefs = getSharedPreferences("bunkbuddy_data", MODE_PRIVATE);
+        applyThemePalette();
         firebaseAuth = FirebaseAuth.getInstance();
         loadData();
         showSplash();
@@ -355,7 +384,7 @@ public class MainActivity extends Activity {
         google.setAllCaps(false);
         google.setTextSize(15);
         google.setTextColor(ink);
-        google.setBackground(bg(Color.WHITE, 14));
+        google.setBackground(bg(surface, 14));
         root.addView(google, new LinearLayout.LayoutParams(-1, dp(50)));
         google.setOnClickListener(v -> signInWithGoogle(google));
         gap(root, 18);
@@ -642,7 +671,7 @@ public class MainActivity extends Activity {
 
         searchField = dialogField("Search subjects", InputType.TYPE_CLASS_TEXT);
         searchField.setPadding(dp(13), dp(9), dp(13), dp(9));
-        searchField.setBackground(bg(Color.WHITE, 12));
+        searchField.setBackground(bg(surface, 12));
         LinearLayout.LayoutParams searchLp = new LinearLayout.LayoutParams(-1, -2);
         searchLp.topMargin = dp(10);
         page.addView(searchField, searchLp);
@@ -992,7 +1021,7 @@ public class MainActivity extends Activity {
         profileCard.setGravity(Gravity.CENTER_HORIZONTAL);
         ImageView avatar = new ImageView(this);
         avatar.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        avatar.setBackground(bg(Color.rgb(229, 235, 231), 60));
+        avatar.setBackground(bg(softSurface, 60));
         avatar.setClipToOutline(true);
         String savedPhoto = prefs.getString("profile_photo_uri", "");
         boolean hasSavedPhoto = false;
@@ -1032,6 +1061,25 @@ public class MainActivity extends Activity {
             if (canRemovePhoto) confirmRemoveProfilePicture();
         });
         root.addView(profileCard);
+
+        gap(root, 16);
+        LinearLayout appearanceCard = card();
+        TextView appearanceTitle = text("Appearance", 16, ink, true);
+        appearanceCard.addView(appearanceTitle);
+        gap(appearanceCard, 8);
+        CheckBox darkModeToggle = new CheckBox(this);
+        darkModeToggle.setText("Dark mode");
+        darkModeToggle.setTextSize(14);
+        darkModeToggle.setTextColor(ink);
+        darkModeToggle.setButtonTintList(android.content.res.ColorStateList.valueOf(accent));
+        darkModeToggle.setChecked(darkMode);
+        appearanceCard.addView(darkModeToggle);
+        darkModeToggle.setOnCheckedChangeListener((button, checked) -> {
+            prefs.edit().putBoolean("dark_mode", checked).apply();
+            applyThemePalette();
+            showAccountPage();
+        });
+        root.addView(appearanceCard);
 
         gap(root, 20);
         LinearLayout details = card();
@@ -1222,7 +1270,7 @@ public class MainActivity extends Activity {
             if (entry.contains("• " + subject.name + " •") || entry.endsWith("for " + subject.name)) {
                 TextView item = text(entry, 12, muted, false);
                 item.setPadding(dp(12), dp(10), dp(12), dp(10));
-                item.setBackground(bg(Color.WHITE, 10));
+                item.setBackground(bg(surface, 10));
                 LinearLayout.LayoutParams itemLp = new LinearLayout.LayoutParams(-1, -2);
                 itemLp.topMargin = dp(6);
                 root.addView(item, itemLp);
@@ -1729,7 +1777,7 @@ public class MainActivity extends Activity {
             item.setText((selected ? "✓  " : "") + history.get(index));
             item.setTextColor(selected ? accent : ink);
             item.setTypeface(Typeface.DEFAULT, selected ? Typeface.BOLD : Typeface.NORMAL);
-            item.setBackground(bg(selected ? Color.rgb(225, 239, 231) : Color.WHITE, 12));
+            item.setBackground(bg(selected ? softSurface : surface, 12));
             item.setOnLongClickListener(v -> {
                 historySelectionMode = true;
                 if (!selectedHistoryIndices.contains(index)) selectedHistoryIndices.add(index);
@@ -2418,7 +2466,7 @@ public class MainActivity extends Activity {
         int messageId = getResources().getIdentifier("message", "id", "android");
         TextView message = dialog.findViewById(messageId);
         if (message != null) {
-            message.setTextColor(Color.rgb(83, 94, 101));
+            message.setTextColor(muted);
             message.setTextSize(14);
         }
         Button positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
@@ -2452,7 +2500,7 @@ public class MainActivity extends Activity {
     }
     private LinearLayout card() {
         LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL);
-        l.setPadding(dp(16), dp(16), dp(16), dp(16)); l.setBackground(bg(Color.WHITE, 17)); return l;
+        l.setPadding(dp(16), dp(16), dp(16), dp(16)); l.setBackground(bg(surface, 17)); return l;
     }
     private TextView text(String value, int size, int color, boolean bold) {
         TextView t = new TextView(this); t.setText(value); t.setTextSize(size); t.setTextColor(color);
