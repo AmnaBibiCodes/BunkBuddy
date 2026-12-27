@@ -15,11 +15,16 @@ import android.graphics.drawable.GradientDrawable;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+
+import androidx.recyclerview.widget.GridLayoutManager;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 import android.widget.Toast;
 import android.content.SharedPreferences;
 import android.content.Intent;
@@ -85,7 +90,11 @@ public class MainActivity extends Activity {
     private final ArrayList<Subject> subjects = new ArrayList<>();
     private final ArrayList<String> history = new ArrayList<>();
     private final ArrayList<XlsxTimetableReader.TimetableSlot> timetableSlots = new ArrayList<>();
-    private LinearLayout page, subjectList, historyList;
+    private LinearLayout page;
+    private RecyclerView subjectList, historyList;
+    private SubjectAdapter subjectAdapter;
+    private HistoryAdapter historyAdapter;
+    private TextView subjectEmptyMessage, historyEmptyMessage;
     private TextView overall, statsSummary;
     private EditText searchField;
     private boolean sortLowestFirst = false;
@@ -637,11 +646,18 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams searchLp = new LinearLayout.LayoutParams(-1, -2);
         searchLp.topMargin = dp(10);
         page.addView(searchField, searchLp);
-        subjectList = new LinearLayout(this);
-        subjectList.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams listLp = new LinearLayout.LayoutParams(-1, -2);
+        subjectList = new RecyclerView(this);
+        subjectList.setLayoutManager(new GridLayoutManager(this, 2));
+        subjectList.setNestedScrollingEnabled(true);
+        subjectList.setClipToPadding(false);
+        subjectAdapter = new SubjectAdapter();
+        subjectList.setAdapter(subjectAdapter);
+        LinearLayout.LayoutParams listLp = new LinearLayout.LayoutParams(-1, dp(420));
         listLp.topMargin = dp(10);
         page.addView(subjectList, listLp);
+        subjectEmptyMessage = emptyMessage("No subjects yet. Tap + Add to create your first subject or use More to import your timetable.");
+        page.addView(subjectEmptyMessage);
+        subjectEmptyMessage.setVisibility(View.GONE);
         searchField.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) { }
             @Override public void onTextChanged(CharSequence value, int start, int before, int count) { refreshContent(); }
@@ -1297,47 +1313,33 @@ public class MainActivity extends Activity {
         selectAllHistoryButton.setOnClickListener(v -> toggleSelectAllHistory());
         deleteSelectedHistoryButton.setOnClickListener(v -> confirmDeleteSelectedHistory());
         deleteAll.setOnClickListener(v -> confirmDeleteAllHistory());
-        historyList = new LinearLayout(this);
-        historyList.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams listLp = new LinearLayout.LayoutParams(-1, -2);
+        historyList = new RecyclerView(this);
+        historyList.setLayoutManager(new LinearLayoutManager(this));
+        historyList.setNestedScrollingEnabled(true);
+        historyAdapter = new HistoryAdapter();
+        historyList.setAdapter(historyAdapter);
+        LinearLayout.LayoutParams listLp = new LinearLayout.LayoutParams(-1, dp(500));
         listLp.topMargin = dp(12);
         root.addView(historyList, listLp);
+        historyEmptyMessage = emptyMessage("No attendance history yet.");
+        root.addView(historyEmptyMessage);
+        historyEmptyMessage.setVisibility(View.GONE);
         setContentView(scroll);
         refreshHistoryPage();
     }
 
     private void refreshHistoryPage() {
         if (!historyPageOpen || historyList == null) return;
-        historyList.removeAllViews();
         historySelectionLabel.setText(historySelectionMode
             ? selectedHistoryIndices.size() + " selected" : "Long-press an entry to select it.");
         selectAllHistoryButton.setText(!history.isEmpty()
             && selectedHistoryIndices.size() == history.size() ? "Clear selection" : "Select all");
         deleteSelectedHistoryButton.setEnabled(!selectedHistoryIndices.isEmpty());
-        if (history.isEmpty()) {
-            historyList.addView(emptyMessage("No attendance history yet."));
-            return;
-        }
-        for (int i = history.size() - 1; i >= 0; i--) {
-            final int index = i;
-            boolean selected = selectedHistoryIndices.contains(index);
-            TextView item = text((selected ? "✓  " : "") + history.get(i), 13,
-                selected ? accent : ink, selected);
-            item.setPadding(dp(13), dp(13), dp(13), dp(13));
-            item.setBackground(bg(selected ? Color.rgb(225, 239, 231) : Color.WHITE, 12));
-            LinearLayout.LayoutParams itemLp = new LinearLayout.LayoutParams(-1, -2);
-            itemLp.bottomMargin = dp(7);
-            historyList.addView(item, itemLp);
-            item.setOnLongClickListener(v -> {
-                historySelectionMode = true;
-                if (!selectedHistoryIndices.contains(index)) selectedHistoryIndices.add(index);
-                refreshHistoryPage();
-                return true;
-            });
-            item.setOnClickListener(v -> {
-                if (historySelectionMode) toggleHistorySelection(index);
-            });
-        }
+        boolean empty = history.isEmpty();
+        historyList.setVisibility(empty ? View.GONE : View.VISIBLE);
+        if (historyEmptyMessage != null)
+            historyEmptyMessage.setVisibility(empty ? View.VISIBLE : View.GONE);
+        if (historyAdapter != null) historyAdapter.notifyDataSetChanged();
     }
 
     private void confirmDeleteAllHistory() {
@@ -1531,37 +1533,22 @@ public class MainActivity extends Activity {
             String.format(Locale.getDefault(), "%.1f%%", total / subjects.size()));
         statsSummary.setText(subjects.size() + " subjects\n" + attendedTotal + " attended • " +
             (heldTotal - attendedTotal) + " missed");
-        subjectList.removeAllViews();
-        if (subjects.isEmpty()) {
-            subjectList.addView(emptyMessage("No subjects yet. Tap + Add to create your first subject or use More to import your timetable."));
-            return;
-        }
         String query = searchField == null ? "" :
             searchField.getText().toString().trim().toLowerCase(Locale.getDefault());
-        ArrayList<Integer> ordered = orderedSubjectIndices();
         ArrayList<Integer> visible = new ArrayList<>();
-        for (int index : ordered) {
+        for (int index : orderedSubjectIndices()) {
             if (subjects.get(index).name.toLowerCase(Locale.getDefault()).contains(query))
                 visible.add(index);
         }
-        for (int i = 0; i < visible.size(); i += 2) {
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.TOP);
-            addSubjectCard(visible.get(i), row);
-            if (i + 1 < visible.size()) {
-                View spacer = new View(this);
-                row.addView(spacer, new LinearLayout.LayoutParams(dp(9), 1));
-                addSubjectCard(visible.get(i + 1), row);
-            } else {
-                View filler = new View(this);
-                row.addView(filler, new LinearLayout.LayoutParams(0, 1, 1));
-            }
-            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(-1, -2);
-            rowLp.bottomMargin = dp(9);
-            subjectList.addView(row, rowLp);
+        if (subjectAdapter != null) subjectAdapter.setItems(visible);
+        boolean empty = visible.isEmpty();
+        subjectList.setVisibility(empty ? View.GONE : View.VISIBLE);
+        if (subjectEmptyMessage != null) {
+            subjectEmptyMessage.setText(subjects.isEmpty()
+                ? "No subjects yet. Tap + Add to create your first subject or use More to import your timetable."
+                : "No subjects match your search.");
+            subjectEmptyMessage.setVisibility(empty ? View.VISIBLE : View.GONE);
         }
-        if (visible.isEmpty()) subjectList.addView(emptyMessage("No subjects match your search."));
     }
 
     private ArrayList<Integer> orderedSubjectIndices() {
@@ -1659,33 +1646,113 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void addSubjectCard(int index, LinearLayout row) {
-        Subject subject = subjects.get(index);
-        LinearLayout item = card();
-        item.setPadding(dp(11), dp(12), dp(11), dp(12));
-        LinearLayout labels = new LinearLayout(this);
-        labels.setOrientation(LinearLayout.VERTICAL);
-        String displayName = subject.name.replace(" (Lab)", "\nLab")
-            .replace(" (Theory)", "\nTheory");
-        TextView name = text(displayName, 14, ink, true);
-        name.setMaxLines(2);
-        labels.addView(name);
-        gap(labels, 7);
-        TextView percent = text(String.format(Locale.getDefault(), "%.1f%%", subject.percent()),
-            19, statusColor(subject), true);
-        labels.addView(percent);
-        TextView counts = text(subject.attended + "/" + subject.held + " attended", 10, muted, false);
-        labels.addView(counts);
-        item.addView(labels);
-        ProgressBar progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        progress.setMax(100);
-        progress.setProgress((int)Math.round(Math.max(0, Math.min(100, subject.percent()))));
-        LinearLayout.LayoutParams progressLp = new LinearLayout.LayoutParams(-1, dp(5));
-        progressLp.topMargin = dp(9);
-        item.addView(progress, progressLp);
-        item.setOnClickListener(v -> showSubjectDetails(index));
-        LinearLayout.LayoutParams itemLp = new LinearLayout.LayoutParams(0, -2, 1);
-        row.addView(item, itemLp);
+    private class SubjectAdapter extends RecyclerView.Adapter<SubjectAdapter.SubjectViewHolder> {
+        private final ArrayList<Integer> items = new ArrayList<>();
+
+        void setItems(ArrayList<Integer> updated) {
+            items.clear();
+            items.addAll(updated);
+            notifyDataSetChanged();
+        }
+
+        @Override
+        public SubjectViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
+            LinearLayout item = card();
+            item.setPadding(dp(11), dp(12), dp(11), dp(12));
+            RecyclerView.LayoutParams params = new RecyclerView.LayoutParams(-1, -2);
+            params.setMargins(dp(4), dp(3), dp(4), dp(6));
+            item.setLayoutParams(params);
+            return new SubjectViewHolder(item);
+        }
+
+        @Override
+        public void onBindViewHolder(SubjectViewHolder holder, int position) {
+            int subjectIndex = items.get(position);
+            if (subjectIndex < 0 || subjectIndex >= subjects.size()) return;
+            Subject subject = subjects.get(subjectIndex);
+            LinearLayout item = holder.item;
+            item.removeAllViews();
+
+            String displayName = subject.name.replace(" (Lab)", "\nLab")
+                .replace(" (Theory)", "\nTheory");
+            TextView name = text(displayName, 14, ink, true);
+            name.setMaxLines(2);
+            item.addView(name);
+            gap(item, 7);
+            TextView percent = text(String.format(Locale.getDefault(), "%.1f%%", subject.percent()),
+                19, statusColor(subject), true);
+            item.addView(percent);
+            item.addView(text(subject.attended + "/" + subject.held + " attended", 10, muted, false));
+
+            ProgressBar progress = new ProgressBar(MainActivity.this, null,
+                android.R.attr.progressBarStyleHorizontal);
+            progress.setMax(100);
+            progress.setProgress((int)Math.round(Math.max(0, Math.min(100, subject.percent()))));
+            LinearLayout.LayoutParams progressLp = new LinearLayout.LayoutParams(-1, dp(5));
+            progressLp.topMargin = dp(9);
+            item.addView(progress, progressLp);
+            item.setOnClickListener(v -> showSubjectDetails(subjectIndex));
+        }
+
+        @Override
+        public int getItemCount() {
+            return items.size();
+        }
+
+        class SubjectViewHolder extends RecyclerView.ViewHolder {
+            final LinearLayout item;
+            SubjectViewHolder(LinearLayout view) {
+                super(view);
+                item = view;
+            }
+        }
+    }
+
+    private class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.HistoryViewHolder> {
+        @Override
+        public HistoryViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
+            TextView item = new TextView(MainActivity.this);
+            item.setTextSize(13);
+            item.setPadding(dp(13), dp(13), dp(13), dp(13));
+            RecyclerView.LayoutParams params = new RecyclerView.LayoutParams(-1, -2);
+            params.bottomMargin = dp(7);
+            item.setLayoutParams(params);
+            return new HistoryViewHolder(item);
+        }
+
+        @Override
+        public void onBindViewHolder(HistoryViewHolder holder, int position) {
+            int index = history.size() - 1 - position;
+            if (index < 0 || index >= history.size()) return;
+            boolean selected = selectedHistoryIndices.contains(index);
+            TextView item = holder.item;
+            item.setText((selected ? "✓  " : "") + history.get(index));
+            item.setTextColor(selected ? accent : ink);
+            item.setTypeface(Typeface.DEFAULT, selected ? Typeface.BOLD : Typeface.NORMAL);
+            item.setBackground(bg(selected ? Color.rgb(225, 239, 231) : Color.WHITE, 12));
+            item.setOnLongClickListener(v -> {
+                historySelectionMode = true;
+                if (!selectedHistoryIndices.contains(index)) selectedHistoryIndices.add(index);
+                refreshHistoryPage();
+                return true;
+            });
+            item.setOnClickListener(v -> {
+                if (historySelectionMode) toggleHistorySelection(index);
+            });
+        }
+
+        @Override
+        public int getItemCount() {
+            return history.size();
+        }
+
+        class HistoryViewHolder extends RecyclerView.ViewHolder {
+            final TextView item;
+            HistoryViewHolder(TextView view) {
+                super(view);
+                item = view;
+            }
+        }
     }
 
     private void showAddSubject() {
