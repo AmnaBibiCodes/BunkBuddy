@@ -1,6 +1,12 @@
 package com.bunkbuddy.app;
 
 import android.app.Activity;
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.widget.CheckBox;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.app.AlertDialog;
 import android.os.Bundle;
 import android.graphics.Color;
@@ -97,6 +103,7 @@ public class MainActivity extends Activity {
     private static final int CREATE_ATTENDANCE_XLSX = 4108;
     private static final int PICK_PROFILE_IMAGE = 4109;
     private static final int CREATE_BUDDY_INSIGHTS_PDF = 4110;
+    private static final int REQUEST_POST_NOTIFICATIONS = 4120;
     private XlsxTimetableReader.Workbook importedWorkbook;
     private Interpreter riskInterpreter;
     private ArrayList<BuddyInsightsPdf.SubjectRow> pendingBuddyRows = new ArrayList<>();
@@ -591,6 +598,12 @@ public class MainActivity extends Activity {
         page.addView(buddyInsights, buddyInsightsLp);
         buddyInsights.setOnClickListener(v -> showBuddyInsights());
 
+        Button notifications = smallButton("🔔   Smart Notifications");
+        LinearLayout.LayoutParams notificationsLp = new LinearLayout.LayoutParams(-1, dp(48));
+        notificationsLp.topMargin = dp(9);
+        page.addView(notifications, notificationsLp);
+        notifications.setOnClickListener(v -> showNotificationSettings());
+
         LinearLayout summary = card();
         summary.setPadding(dp(15), dp(13), dp(15), dp(13));
         summary.setOrientation(LinearLayout.HORIZONTAL);
@@ -836,6 +849,85 @@ public class MainActivity extends Activity {
                     case 4: undoLastAttendance(); break;
                 }
             }).setNegativeButton("Close", null));
+    }
+
+    private void showNotificationSettings() {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(18), dp(8), dp(18), 0);
+        form.addView(text("Choose which reminders BunkBuddy can send. Class reminders use your saved weekly timetable. Attendance alerts use your recorded class totals.", 13, muted, false));
+        gap(form, 12);
+        CheckBox classReminders = new CheckBox(this);
+        classReminders.setText("Remind me before each class");
+        classReminders.setTextColor(ink);
+        classReminders.setTextSize(14);
+        classReminders.setChecked(prefs.getBoolean("class_reminders_enabled", false));
+        form.addView(classReminders);
+        RadioGroup leadGroup = new RadioGroup(this);
+        leadGroup.setOrientation(RadioGroup.HORIZONTAL);
+        int savedLead = prefs.getInt("class_reminder_minutes", 10);
+        for (int minutes : new int[]{5, 10, 15}) {
+            RadioButton option = new RadioButton(this);
+            option.setId(minutes);
+            option.setText(minutes + " min");
+            option.setTextSize(12);
+            option.setTextColor(ink);
+            leadGroup.addView(option);
+        }
+        leadGroup.check(savedLead == 5 || savedLead == 15 ? savedLead : 10);
+        LinearLayout leadWrap = new LinearLayout(this);
+        leadWrap.setOrientation(LinearLayout.VERTICAL);
+        leadWrap.setPadding(dp(28), 0, 0, 0);
+        leadWrap.addView(text("Reminder time", 12, muted, true));
+        leadWrap.addView(leadGroup);
+        form.addView(leadWrap);
+        gap(form, 8);
+        CheckBox attendanceAlerts = new CheckBox(this);
+        attendanceAlerts.setText("Alert me when attendance gets close to the required limit");
+        attendanceAlerts.setTextColor(ink);
+        attendanceAlerts.setTextSize(14);
+        attendanceAlerts.setChecked(prefs.getBoolean("attendance_alerts_enabled", false));
+        form.addView(attendanceAlerts);
+        showThemedDialog(new AlertDialog.Builder(this).setTitle("Smart Notifications")
+            .setView(form).setNegativeButton("Cancel", null)
+            .setPositiveButton("Save settings", (d, w) -> {
+                boolean classes = classReminders.isChecked();
+                boolean alerts = attendanceAlerts.isChecked();
+                int lead = leadGroup.getCheckedRadioButtonId();
+                if (lead != 5 && lead != 15) lead = 10;
+                if (Build.VERSION.SDK_INT >= 33 && (classes || alerts)
+                    && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    prefs.edit().putBoolean("pending_class_reminders", classes)
+                        .putBoolean("pending_attendance_alerts", alerts)
+                        .putInt("pending_class_reminder_minutes", lead).apply();
+                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST_POST_NOTIFICATIONS);
+                } else {
+                    saveNotificationSettings(classes, alerts, lead);
+                }
+            }));
+    }
+
+    private void saveNotificationSettings(boolean classes, boolean alerts, int lead) {
+        prefs.edit().putBoolean("class_reminders_enabled", classes)
+            .putBoolean("attendance_alerts_enabled", alerts)
+            .putInt("class_reminder_minutes", lead).apply();
+        SmartNotificationAssistant.scheduleNext(this);
+        showMessage(classes || alerts ? "Notification settings saved." : "Smart notifications are turned off.");
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_POST_NOTIFICATIONS) {
+            boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            boolean classes = granted && prefs.getBoolean("pending_class_reminders", false);
+            boolean alerts = granted && prefs.getBoolean("pending_attendance_alerts", false);
+            int lead = prefs.getInt("pending_class_reminder_minutes", 10);
+            prefs.edit().remove("pending_class_reminders").remove("pending_attendance_alerts")
+                .remove("pending_class_reminder_minutes").apply();
+            saveNotificationSettings(classes, alerts, lead);
+            if (!granted) showMessage("Notifications are disabled. You can allow them later in your phone's app notification settings.");
+        }
     }
 
     private void showProfileMenu() {
