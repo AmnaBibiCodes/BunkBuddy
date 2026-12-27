@@ -17,6 +17,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 import android.content.SharedPreferences;
 import android.content.Intent;
+import android.content.IntentSender;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.net.Uri;
@@ -72,6 +73,9 @@ import com.google.mlkit.vision.common.InputImage;
 import com.google.mlkit.vision.text.TextRecognition;
 import com.google.mlkit.vision.text.TextRecognizer;
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
+import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions;
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanning;
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult;
 
 public class MainActivity extends Activity {
     private final int ink = Color.rgb(36, 52, 71);
@@ -1280,74 +1284,129 @@ public class MainActivity extends Activity {
     }
 
     private void chooseTimetablePhoto() {
-        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        pick.addCategory(Intent.CATEGORY_OPENABLE);
-        pick.setType("image/*");
-        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        startActivityForResult(pick, PICK_TIMETABLE_IMAGE);
+        GmsDocumentScannerOptions options = new GmsDocumentScannerOptions.Builder()
+            .setGalleryImportAllowed(true)
+            .setPageLimit(1)
+            .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
+            .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
+            .build();
+        GmsDocumentScanning.getClient(options).getStartScanIntent(this)
+            .addOnSuccessListener(intentSender -> {
+                try {
+                    startIntentSenderForResult(intentSender, PICK_TIMETABLE_IMAGE, null, 0, 0, 0);
+                } catch (IntentSender.SendIntentException error) {
+                    showMessage("Couldn't open the timetable scanner. Please try again.");
+                }
+            })
+            .addOnFailureListener(error ->
+                showMessage("The document scanner isn't ready on this device. Check Google Play Services and try again."));
     }
 
     private void scanTimetablePhoto(Uri uri) {
         try {
             InputImage image = InputImage.fromFilePath(this, uri);
             TextRecognizer recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
-            Toast.makeText(this, "Scanning timetable photo...", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Reading timetable...", Toast.LENGTH_SHORT).show();
             recognizer.process(image)
                 .addOnSuccessListener(result -> {
                     recognizer.close();
                     String detected = result.getText() == null ? "" : result.getText().trim();
                     if (detected.isEmpty()) {
-                        showMessage("I couldn't detect readable text. Try a clearer, straight, well-lit timetable photo.");
+                        showMessage("No readable timetable text was found. Try a sharper image with the whole timetable visible.");
                         return;
                     }
                     showTimetableOcrReview(detected);
                 })
                 .addOnFailureListener(error -> {
                     recognizer.close();
-                    showMessage("Couldn't scan this image. Please try another clear timetable photo.");
+                    showMessage("Couldn't read this timetable image. Please scan it again.");
                 });
         } catch (Exception error) {
-            showMessage("Couldn't open this image. Please choose a JPG or PNG timetable photo.");
+            showMessage("Couldn't open the scanned timetable image.");
         }
     }
 
+    private ArrayList<String> extractSubjectCandidates(String detectedText) {
+        ArrayList<String> candidates = new ArrayList<>();
+        String[] lines = detectedText.split("\\r?\\n");
+        for (String raw : lines) {
+            String line = raw.replaceAll("\\s+", " ").trim();
+            if (line.length() < 3 || line.length() > 65) continue;
+            String lower = line.toLowerCase(Locale.ROOT);
+            if (lower.matches(".*\\b(mon(day)?|tue(sday)?|wed(nesday)?|thu(rsday)?|fri(day)?|sat(urday)?|sun(day)?)\\b.*")) continue;
+            if (lower.matches(".*\\b(0?[1-9]|1[0-2])[:.]?[0-5][0-9]\\s*(am|pm)?\\b.*")) continue;
+            if (lower.matches(".*\\b(time|day|room|teacher|instructor|semester|section|bscs|bsse|bba|university|department)\\b.*")) continue;
+            if (line.matches("^[0-9\\s:/.,|()_-]+$")) continue;
+            if (!candidates.contains(line)) candidates.add(line);
+        }
+        return candidates;
+    }
+
     private void showTimetableOcrReview(String detectedText) {
+        ArrayList<String> candidates = extractSubjectCandidates(detectedText);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(18), dp(10), dp(18), 0);
-        content.addView(text("Check the text recognized from your timetable photo. You can correct obvious OCR mistakes before saving this scan.", 13, muted, false));
+        content.setPadding(dp(18), dp(8), dp(18), 0);
+        content.addView(text("BunkBuddy cleaned the photo and read its text. Review the possible subject names below; OCR can confuse similar letters, so confirm them before continuing.", 13, muted, false));
         gap(content, 10);
-        EditText review = dialogField("Recognized timetable text", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        review.setSingleLine(false);
-        review.setMinLines(9);
-        review.setGravity(Gravity.TOP | Gravity.START);
-        review.setText(detectedText);
-        review.setPadding(dp(12), dp(10), dp(12), dp(10));
-        review.setBackground(bg(Color.rgb(246, 248, 246), 12));
-        content.addView(review, new LinearLayout.LayoutParams(-1, dp(230)));
-        showThemedDialog(new AlertDialog.Builder(this).setTitle("Timetable photo scan")
-            .setView(content)
+        content.addView(text("POSSIBLE SUBJECTS (" + candidates.size() + ")", 12, accent, true));
+        gap(content, 5);
+        EditText subjectsField = dialogField("One subject per line", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        subjectsField.setSingleLine(false);
+        subjectsField.setMinLines(4);
+        subjectsField.setGravity(Gravity.TOP | Gravity.START);
+        subjectsField.setText(android.text.TextUtils.join("\\n", candidates));
+        subjectsField.setPadding(dp(12), dp(10), dp(12), dp(10));
+        subjectsField.setBackground(bg(Color.rgb(246, 248, 246), 12));
+        content.addView(subjectsField, new LinearLayout.LayoutParams(-1, dp(135)));
+        gap(content, 10);
+        content.addView(text("RECOGNIZED TEXT", 12, accent, true));
+        gap(content, 5);
+        EditText rawField = dialogField("Recognized timetable text", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        rawField.setSingleLine(false);
+        rawField.setMinLines(5);
+        rawField.setGravity(Gravity.TOP | Gravity.START);
+        rawField.setText(detectedText);
+        rawField.setPadding(dp(12), dp(10), dp(12), dp(10));
+        rawField.setBackground(bg(Color.rgb(246, 248, 246), 12));
+        content.addView(rawField, new LinearLayout.LayoutParams(-1, dp(150)));
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(content);
+        showThemedDialog(new AlertDialog.Builder(this).setTitle("Review scanned timetable")
+            .setView(scroll)
             .setNegativeButton("Cancel", null)
             .setNeutralButton("Copy text", (dialog, which) -> {
                 ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
                 if (clipboard != null) {
-                    clipboard.setPrimaryClip(ClipData.newPlainText("BunkBuddy scanned timetable", review.getText().toString()));
+                    clipboard.setPrimaryClip(ClipData.newPlainText("BunkBuddy scanned timetable", rawField.getText().toString()));
                     showMessage("Recognized timetable text copied.");
                 }
             })
             .setPositiveButton("Save scan draft", (dialog, which) -> {
-                String corrected = review.getText().toString().trim();
+                String corrected = rawField.getText().toString().trim();
+                String correctedSubjects = subjectsField.getText().toString().trim();
                 if (corrected.isEmpty()) {
                     showMessage("There is no timetable text to save.");
                     return;
                 }
-                prefs.edit().putString("timetable_ocr_draft", corrected).apply();
-                showMessage("Your scanned text draft has been saved on this device. The next step is converting the timetable's rows and columns into class periods; your existing Excel import remains unchanged.");
+                prefs.edit().putString("timetable_ocr_draft", corrected)
+                    .putString("timetable_ocr_subject_candidates", correctedSubjects).apply();
+                showMessage("Scan draft saved. Review the detected subject names before using them; timetable day/time cell mapping is the next import step.");
             }));
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == PICK_TIMETABLE_IMAGE) {
+            if (resultCode != RESULT_OK || data == null) return;
+            GmsDocumentScanningResult scan = GmsDocumentScanningResult.fromActivityResultIntent(data);
+            if (scan == null || scan.getPages() == null || scan.getPages().isEmpty()) {
+                showMessage("No timetable image was returned by the scanner.");
+                return;
+            }
+            scanTimetablePhoto(scan.getPages().get(0).getImageUri());
+            return;
+        }
         if (requestCode == PICK_PROFILE_IMAGE && resultCode != RESULT_OK) {
             showAccountPage();
             return;
