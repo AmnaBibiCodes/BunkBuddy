@@ -1425,6 +1425,37 @@ public class MainActivity extends Activity {
             }));
     }
 
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
+
+        Uri uri = data.getData();
+        try {
+            if (requestCode == PICK_TIMETABLE) {
+                importedWorkbook = XlsxTimetableReader.read(getContentResolver(), uri);
+                chooseSheet(sheetNames());
+            } else if (requestCode == CREATE_ATTENDANCE_XLSX) {
+                writeAttendanceWorkbook(uri);
+                showMessage("Attendance report exported successfully.");
+            } else if (requestCode == PICK_PROFILE_IMAGE) {
+                try {
+                    getContentResolver().takePersistableUriPermission(
+                        uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                } catch (SecurityException ignored) { }
+                prefs.edit().putString("profile_photo_uri", uri.toString()).apply();
+                showAccountPage();
+            } else if (requestCode == CREATE_BUDDY_INSIGHTS_PDF) {
+                BuddyInsightsPdf.write(this, uri, pendingBuddyName, pendingBuddySemester,
+                    pendingBuddyAttended, pendingBuddyHeld, pendingBuddyRows);
+                showMessage("Buddy Insights PDF saved successfully.");
+            }
+        } catch (Exception ex) {
+            String detail = ex.getMessage() == null ? "Unknown error." : ex.getMessage();
+            showMessage("The requested file operation could not be completed. " + detail);
+        }
+    }
+
     private void chooseTimetable() {
         Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         pick.addCategory(Intent.CATEGORY_OPENABLE);
