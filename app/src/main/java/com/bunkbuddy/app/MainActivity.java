@@ -204,7 +204,7 @@ public class MainActivity extends Activity {
         splash.setOrientation(LinearLayout.VERTICAL);
         splash.setGravity(Gravity.CENTER);
         splash.setPadding(dp(28), dp(28), dp(28), dp(28));
-        splash.setBackgroundColor(Color.rgb(246, 245, 241));
+        splash.setBackgroundColor(paper);
 
         ImageView owl = new ImageView(this);
         owl.setImageResource(R.drawable.bunkbuddy_owl);
@@ -602,7 +602,7 @@ public class MainActivity extends Activity {
         topBar.addView(text("BunkBuddy", 29, ink, true), new LinearLayout.LayoutParams(0, -2, 1));
         ImageView profile = new ImageView(this);
         profile.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        profile.setBackground(bg(Color.WHITE, 50));
+        profile.setBackground(bg(surface, 50));
         profile.setClipToOutline(true);
         String profilePhoto = prefs.getString("profile_photo_uri", "");
         boolean hasProfilePhoto = false;
@@ -1121,7 +1121,7 @@ public class MainActivity extends Activity {
         delete.setAllCaps(false);
         delete.setTextSize(14);
         delete.setTextColor(Color.rgb(190, 55, 55));
-        delete.setBackground(bg(Color.WHITE, 12));
+        delete.setBackground(bg(surface, 12));
         root.addView(delete, new LinearLayout.LayoutParams(-1, dp(48)));
         delete.setOnClickListener(v -> confirmDeleteAccount());
         setContentView(scroll);
@@ -2478,7 +2478,7 @@ public class MainActivity extends Activity {
     }
     private TextView emptyMessage(String message) {
         TextView t = text(message, 13, muted, false);
-        t.setPadding(dp(14), dp(16), dp(14), dp(16)); t.setBackground(bg(Color.WHITE, 14)); return t;
+        t.setPadding(dp(14), dp(16), dp(14), dp(16)); t.setBackground(bg(surface, 14)); return t;
     }
     private EditText dialogField(String hint, int inputType) {        EditText e = new EditText(this); e.setHint(hint); e.setInputType(inputType);
         e.setSingleLine(true); e.setTextSize(15); return e;
