@@ -19,7 +19,10 @@ dependencies {
     implementation platform('com.google.firebase:firebase-bom:35.3.0')
     implementation 'com.google.firebase:firebase-auth'
 
-    // On-device timetable photo OCR (Latin-script recognition)
+    // Google ML Kit document scanner: camera capture, gallery import, crop and image cleanup
+    implementation 'com.google.android.gms:play-services-mlkit-document-scanner:16.0.0'
+
+    // On-device timetable OCR (Latin-script recognition)
     implementation 'com.google.mlkit:text-recognition:16.0.1'
 
     // TensorFlow Lite
