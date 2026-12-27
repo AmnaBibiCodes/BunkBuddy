@@ -2500,7 +2500,17 @@ public class MainActivity extends Activity {
         AlertDialog dialog = builder.create();
         dialog.show();
         if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(bg(Color.rgb(255, 255, 255), 22));
+            dialog.getWindow().setBackgroundDrawable(bg(surface, 22));
+            android.widget.ListView optionsList = dialog.getListView();
+            if (optionsList != null) {
+                optionsList.setBackgroundColor(surface);
+                optionsList.post(() -> {
+                    for (int i = 0; i < optionsList.getChildCount(); i++) {
+                        View item = optionsList.getChildAt(i);
+                        if (item instanceof TextView) ((TextView) item).setTextColor(ink);
+                    }
+                });
+            }
             dialog.getWindow().setDimAmount(0.48f);
         }
         int titleId = getResources().getIdentifier("alertTitle", "id", "android");
@@ -2528,7 +2538,7 @@ public class MainActivity extends Activity {
         t.setPadding(dp(14), dp(16), dp(14), dp(16)); t.setBackground(bg(surface, 14)); return t;
     }
     private EditText dialogField(String hint, int inputType) {        EditText e = new EditText(this); e.setHint(hint); e.setInputType(inputType);
-        e.setSingleLine(true); e.setTextSize(15); return e;
+        e.setSingleLine(true); e.setTextSize(15); e.setTextColor(ink); e.setHintTextColor(muted); return e;
     }
     private void rowTitle(LinearLayout parent, String title, String action, Runnable callback) {
         LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL);
