@@ -539,6 +539,7 @@ public class MainActivity extends Activity {
             prefs.edit().putString("subjects", saved.toString())
                 .putString("history", logs.toString())
                 .putString("timetable_slots", slots.toString()).apply();
+            SmartNotificationAssistant.scheduleNext(this);
             String activeSection = prefs.getString("timetable_section", "");
             if (!activeSection.isEmpty())
                 prefs.edit().putString(sectionStorageKey(activeSection), saved.toString()).apply();
@@ -652,6 +653,7 @@ public class MainActivity extends Activity {
         footerLp.topMargin = dp(18);
         page.addView(footer, footerLp);
         setContentView(scroll);
+        SmartNotificationAssistant.scheduleNext(this);
         refreshContent();
     }
 
@@ -1827,6 +1829,7 @@ public class MainActivity extends Activity {
         Subject s = subjects.get(index);
         int previousAttended = s.attended;
         int previousHeld = s.held;
+        double previousPercent = s.percent();
         s.held++;
         if (attended) s.attended++;
         String stamp = new SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(new Date());
@@ -1835,7 +1838,9 @@ public class MainActivity extends Activity {
         prefs.edit().putInt("undo_index", index).putString("undo_name", s.name)
             .putInt("undo_attended", previousAttended).putInt("undo_held", previousHeld)
             .putString("undo_entry", entry).apply();
-        saveData(); refreshContent();
+        saveData();
+        SmartNotificationAssistant.notifyAttendanceRisk(this, prefs, s.name, s.percent(), s.threshold, previousPercent > s.threshold + 3.0);
+        refreshContent();
     }
 
     private RecentAttendance recentAttendanceFor(Subject subject) {
