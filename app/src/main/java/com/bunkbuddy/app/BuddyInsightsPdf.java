@@ -107,7 +107,7 @@ public final class BuddyInsightsPdf {
 
         int attention = 0;
         for (SubjectRow row : rows) if (row.needsAttention()) attention++;
-        double overall = held > 0 ? attended * 100.0 / held : 100.0;
+        double overall = held > 0 ? attended * 100.0 / held : 0.0;
         rounded(c, 28, 235, 567, 345, 18, 0xFFFFFFFF);
         label(c, "YOUR SEMESTER AT A GLANCE", 48, 266, GREY, 10, true);
         label(c, String.format(Locale.US, "%.1f%%", overall), 48, 315,
@@ -171,7 +171,7 @@ public final class BuddyInsightsPdf {
         line(c, 44, 211, 550, 211, 0xFFE5E8E4);
         for (int i = 0; i < visible; i++) {
             SubjectRow row = rows.get(i);
-            float y = 233 + i * 25;
+            float y = 233 + i * 21;
             label(c, shortName(row.name, 30), 46, y, NAVY, 8.5f, true);
             label(c, row.attended + " / " + row.held, 248, y, NAVY, 8.5f, false);
             label(c, String.valueOf(row.skipped()), 350, y, NAVY, 8.5f, false);
