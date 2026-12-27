@@ -666,13 +666,13 @@ public class MainActivity extends Activity {
         page.addView(tools, toolsLp);
         tools.setOnClickListener(v -> showHomeMenu());
 
-        Button buddyInsights = smallButton("✨   Buddy Insights & Report");
+        Button buddyInsights = smallButton("Buddy Insights & Report");
         LinearLayout.LayoutParams buddyInsightsLp = new LinearLayout.LayoutParams(-1, dp(48));
         buddyInsightsLp.topMargin = dp(9);
         page.addView(buddyInsights, buddyInsightsLp);
         buddyInsights.setOnClickListener(v -> showBuddyInsights());
 
-        Button notifications = smallButton("🔔   Smart Notifications");
+        Button notifications = smallButton("Smart Notifications");
         LinearLayout.LayoutParams notificationsLp = new LinearLayout.LayoutParams(-1, dp(48));
         notificationsLp.topMargin = dp(9);
         page.addView(notifications, notificationsLp);
