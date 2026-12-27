@@ -1667,12 +1667,31 @@ public class MainActivity extends Activity {
                 ? "Recent absences: " + String.format(Locale.getDefault(), "%.1f%%", recentAbsenceRate * 100.0)
                     + " (last " + recentSamples + " recorded periods)."
                 : "Recent absence history is unavailable; the overall absence rate was used.";
+            double projectedIfAttendAll = subject.held + remaining == 0
+                ? subject.percent()
+                : 100.0 * (subject.attended + remaining) / (subject.held + remaining);
+            String skipGuidance;
+            if (remaining == 0) {
+                skipGuidance = "Classes remaining: 0. No future classes are available to skip.";
+            } else if (projectedIfAttendAll + 1e-9 < subject.threshold) {
+                skipGuidance = String.format(
+                    Locale.getDefault(),
+                    "Safe skips: 0. Even if you attend all %d remaining classes, your projected attendance is %.1f%%, below the %.1f%% requirement.",
+                    remaining, projectedIfAttendAll, subject.threshold
+                );
+            } else {
+                int safeSkips = maximumSemesterSkips(subject, subject.threshold, remaining);
+                skipGuidance = String.format(
+                    Locale.getDefault(),
+                    "Safe skips: %d out of %d remaining classes while still meeting the %.1f%% requirement.",
+                    safeSkips, remaining, subject.threshold
+                );
+            }
             String message = String.format(
                 Locale.getDefault(),
                 "Risk level: %s\nEstimated chance of finishing below %.1f%% attendance: %.1f%%\n\n",
                 riskLabel, subject.threshold, probability * 100.0f
-            ) + historyNote
-                + "\n\nPrototype estimate only; it has not been validated on real student records.";
+            ) + historyNote + "\n\n" + skipGuidance;
             showMessage(message);
         } catch (Exception ex) {
             showMessage("The AI model could not run. Check that bunkbuddy_attendance_risk.tflite is in app/src/main/assets. Details: "
