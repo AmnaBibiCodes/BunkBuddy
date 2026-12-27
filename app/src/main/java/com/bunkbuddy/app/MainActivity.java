@@ -1355,7 +1355,7 @@ public class MainActivity extends Activity {
         subjectsField.setSingleLine(false);
         subjectsField.setMinLines(4);
         subjectsField.setGravity(Gravity.TOP | Gravity.START);
-        subjectsField.setText(android.text.TextUtils.join("\\n", candidates));
+        subjectsField.setText(android.text.TextUtils.join("\n", candidates));
         subjectsField.setPadding(dp(12), dp(10), dp(12), dp(10));
         subjectsField.setBackground(bg(Color.rgb(246, 248, 246), 12));
         content.addView(subjectsField, new LinearLayout.LayoutParams(-1, dp(135)));
@@ -1413,10 +1413,6 @@ public class MainActivity extends Activity {
         }
         if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
-        if (requestCode == PICK_TIMETABLE_IMAGE) {
-            scanTimetablePhoto(uri);
-            return;
-        }
         if (requestCode == PICK_PROFILE_IMAGE) {
             try {
                 getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
