@@ -97,7 +97,7 @@ public final class BuddyInsightsPdf {
     private static void drawCover(PdfDocument doc, String name, String semester,
             int attended, int held, List<SubjectRow> rows) {
         PdfDocument.PageInfo info = new PdfDocument.PageInfo.Builder(595, 842, 1).create();
-        Canvas c = doc.startPage(info).getCanvas();
+        PdfDocument.Page page = doc.startPage(info);\n        Canvas c = page.getCanvas();
         c.drawColor(PALE);
         rounded(c, 28, 28, 567, 215, 24, NAVY);
         label(c, "BUNKBUDDY  •  BUDDY INSIGHTS", 52, 66, 0xFFBFE2D2, 11, true);
@@ -145,7 +145,7 @@ public final class BuddyInsightsPdf {
                 48, 748, GREY, 9, false);
         label(c, "A little progress every week adds up. Keep going!", 48, 790, GREEN, 10, true);
         label(c, "BunkBuddy  •  1 / 2", 475, 818, GREY, 8, false);
-        doc.finishPage(doc.getPages().get(0));
+        doc.finishPage(page);
     }
 
     private static void drawDetails(PdfDocument doc, String name, String semester,
